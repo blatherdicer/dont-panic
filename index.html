@@ -10,6 +10,15 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Don't Panic device</title>
+<script>
+// Installed on a phone: fill the whole screen edge to edge (the art is made for a 19.5:9 screen).
+// Sized from the width, so the iOS home-screen viewport-height quirk can't leave a bar at the bottom.
+(function () {
+  var sa = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+  var r = Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height);
+  if (sa && r > 1.9) document.documentElement.classList.add('full');
+})();
+</script>
 <style>
 /* VOICE ominous machine, no UI chrome
    IDEA the device itself is the app; only the hardware reacts
@@ -50,6 +59,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .port:focus-visible{outline:3px solid #fff8;outline-offset:4px}
 .paused{position:absolute;inset:0;display:grid;place-items:center;background:#000a;color:#f2e6c8;font-size:clamp(15px,4vw,20px);z-index:5;cursor:pointer}
 .paused[hidden]{display:none}
+.full body{padding:0;display:block}
+.full .dev{position:fixed;left:0;top:0;width:100vw;height:auto;aspect-ratio:1290/2796;border-radius:0;box-shadow:none}
 .hint{position:absolute;left:62.95%;top:calc(87.55% - 15%);translate:-50% 0;font-size:clamp(11px,2.8vw,14px);color:#1d140a;background:#e2b23ccc;padding:4px 10px;border-radius:4px;pointer-events:none;transition:opacity .6s;white-space:nowrap}
 .hint.gone{opacity:0}
 </style>
