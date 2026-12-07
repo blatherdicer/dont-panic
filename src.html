@@ -152,6 +152,8 @@ const FONT = {
   H: [[[0,0],[0,3]],[[0,3],[0,6]],[[3,0],[3,3]],[[3,3],[3,6]],[[0,3],[3,3]]],
   B: [[[0,0],[0,3]],[[0,3],[0,6]],[[0,0],[2.3,0]],[[2.3,0],[3,.9]],[[3,.9],[3,2.2]],[[3,2.2],[2.3,3]],[[0,3],[2.3,3]],[[2.3,3],[3,3.9]],[[3,3.9],[3,5.1]],[[3,5.1],[2.3,6]],[[2.3,6],[0,6]]],
   U: [[[0,0],[0,3]],[[0,3],[0,6]],[[0,6],[3,6]],[[3,6],[3,3]],[[3,3],[3,0]]],
+  Y: [[[0,0],[1.5,3]],[[3,0],[1.5,3]],[[1.5,3],[1.5,6]]],
+  G: [[[3,0],[0,0]],[[0,0],[0,3]],[[0,3],[0,6]],[[0,6],[3,6]],[[3,6],[3,3]],[[3,3],[1.6,3]]],
 };
 function word(x, str, cx, cy, u) {
   const adv = 4.3 * u, w = str.length * adv - 1.3 * u;
@@ -1062,6 +1064,65 @@ function q42Audio() {
   { const sz = noise(), sg = ctx.createGain(), sf = ctx.createBiquadFilter(); sf.type = 'highpass'; sf.frequency.value = 2000; sz.connect(sf); sf.connect(sg); sg.connect(b); env(sg, t + Q.slam + .1, .05, .08, .6); sz.start(t + Q.slam + .1); sz.stop(t + Q.slam + .8); }
   tone(b, t + Q.back + .3, 'sine', 660, 990, .12, .08, 4000);
 }
+
+// third press in a row: the device loses patience
+const ANGRY = { listen: 0, disabled: 2.3, fade: 4.0 };
+let nagMode = 'normal', nagCount = 0, nagLast = 0;
+function nagAngry(n) {
+  const a = n < ANGRY.fade ? 1 : clamp(1 - (n - ANGRY.fade) / (NAG - ANGRY.fade));
+  const dis = n >= ANGRY.disabled;
+  const [sx, sy, sw, sh] = G.glass, cx = sx + sw / 2, cy = sy + sh / 2, x = xb;
+  const flash = dis ? (n - ANGRY.disabled < .25 ? 1 : 0) : (Math.floor(n * 5) % 2);
+  x.save(); x.beginPath(); x.roundRect ? x.roundRect(sx, sy, sw, sh, 26) : x.rect(sx, sy, sw, sh); x.clip();
+  x.globalAlpha = a;
+  x.fillStyle = flash ? '#5a0603' : '#140201'; x.fillRect(sx, sy, sw, sh);
+  radial(x, cx, cy, sw * .7, [[0, 'rgba(160,20,10,.55)'], [1, 'rgba(0,0,0,0)']]);
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  const jx = dis ? 0 : (Math.random() - .5) * 8, jy = dis ? 0 : (Math.random() - .5) * 5;
+  const lines = dis ? ['BUTTON', 'DISABLED'] : ['YOU ARE NOT', 'LISTENING!'], u = dis ? 20 : 17.5;
+  const fg = flash && !dis ? '#ffd2c8' : '#ff3a22';
+  for (const [w, c] of [[u * 1.0, 'rgba(255,40,20,.22)'], [u * .6, fg]]) {
+    x.lineWidth = w; x.strokeStyle = c;
+    lines.forEach((ln, i) => word(x, ln, cx + jx, cy + (i - .5) * 150 + jy, u));
+  }
+  if (dis) {                                     // a hard "stamp" frame around the verdict
+    x.strokeStyle = 'rgba(255,60,40,.85)'; x.lineWidth = 7; x.strokeRect(sx + 40, sy + 40, sw - 80, sh - 80);
+  }
+  x.fillStyle = 'rgba(0,0,0,.28)'; for (let y = sy; y < sy + sh; y += 5) x.fillRect(sx, y, sw, 2);
+  radial(x, cx, cy, sw * .62, [[.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.6)']]);
+  x.restore(); x.globalAlpha = 1;
+  // the whole panel glows an angry red, pulsing hard, then snaps to a steady glare when disabled
+  const p = dis ? .8 : .5 + .5 * Math.sin(n * 14);
+  radial(xg, cx, cy, sw * .8, [[.45, rgba(255, 30, 10, .35 * a * p)], [1, 'rgba(255,0,0,0)']]);
+  xg.fillStyle = rgba(255, 20, 0, (.06 + .1 * p) * a); xg.fillRect(0, 0, 1290, 2796);
+  const [pcx, pcy, r] = G.port;
+  xg.save(); xg.beginPath(); xg.arc(pcx, pcy, r, 0, 7); xg.clip();
+  radial(xg, pcx, pcy, r, [[0, rgba(255, 200, 180, .9 * a * p)], [.35, rgba(255, 40, 15, .85 * a * p)], [1, rgba(120, 0, 0, .4 * a)]]);
+  xg.restore();
+  radial(xg, pcx, pcy, r * 2.4, [[.4, rgba(255, 30, 10, .4 * a * p)], [1, 'rgba(255,0,0,0)']]);
+  // the porthole goes dark and "locked" once disabled
+  if (dis) { xb.fillStyle = rgba(0, 0, 0, .35 * a); xb.beginPath(); xb.arc(pcx, pcy, r, 0, 7); xb.fill(); }
+  if (!reduce) { const k = n - ANGRY.disabled, amp = k >= 0 && k < .3 ? 6 * (1 - k / .3) : (dis ? 0 : 1.5);
+    dev.style.translate = amp ? `${(Math.random() - .5) * amp}px ${(Math.random() - .5) * amp}px` : ''; }
+}
+function angryAudio() {
+  if (!audio()) return;
+  stopScanAudio();
+  const t = ctx.currentTime, b = scanBus = ctx.createGain(); b.gain.value = 1; b.connect(master);
+  click(t, 1500, .5, b);
+  // low angry growl
+  const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  o.type = 'sawtooth'; o2.type = 'sawtooth'; o.frequency.value = 70; o2.frequency.value = 73; f.type = 'lowpass'; f.frequency.value = 500;
+  o.connect(f); o2.connect(f); f.connect(g); g.connect(b);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.2, t + .2); g.gain.setValueAtTime(.2, t + ANGRY.disabled - .05); g.gain.exponentialRampToValueAtTime(.0001, t + ANGRY.disabled);
+  o.start(t); o2.start(t); o.stop(t + ANGRY.disabled + .05); o2.stop(t + ANGRY.disabled + .05);
+  // stern repeated "nuh-uh" stabs while YOU ARE NOT LISTENING flashes
+  for (let k = .1; k < ANGRY.disabled - .2; k += .4) { tone(b, t + k, 'square', 392, 392, .12, .16, 2500); tone(b, t + k + .15, 'square', 277, 277, .16, .16, 2500); }
+  // BUTTON DISABLED: loud, brief, dissonant error tone and a lock clunk
+  const d = t + ANGRY.disabled;
+  tone(b, d, 'square', 880, 880, .38, .42, 5000); tone(b, d, 'square', 932, 932, .38, .36, 5000); tone(b, d, 'sawtooth', 440, 440, .38, .25, 3000);
+  clunk(d + .02, .8, b);
+}
 function clearAll() { for (const x of [xb, xg]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cb.width, cb.height); } }
 function frame(now) {
   const T = (now - t0) / 1000, I = intensity(T);
@@ -1070,7 +1131,7 @@ function frame(now) {
     const n = (now - nagT0) / 1000, m = (now - scanT0) / 1000, q = (now - qT0) / 1000;
     if (qT0 && q < Q.end) { q42(q); raf = requestAnimationFrame(frame); }
     else if (scanT0 && m < SCAN.end) { scan(m); raf = requestAnimationFrame(frame); }
-    else if (nagT0 && n < NAG) { scanT0 = 0; nag(n); raf = requestAnimationFrame(frame); }
+    else if (nagT0 && n < NAG) { scanT0 = 0; nagMode === 'angry' ? nagAngry(n) : nag(n); raf = requestAnimationFrame(frame); }
     else { nagT0 = 0; scanT0 = 0; qT0 = 0; dev.style.translate = ''; clearAll(); }
     return;
   }
@@ -1236,13 +1297,21 @@ const port = document.getElementById('port');
 port.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (on) return;                       // ignored while the alarm sequence runs
-  if (audio()) {
+  const now = performance.now();
+  if (nagT0 && nagMode === 'angry' && (now - nagT0) / 1000 < NAG) {   // it's disabled: just a dead click
+    if (audio()) click(ctx.currentTime, 600, .35);
+    return;
+  }
+  nagCount = now - nagLast < 8000 ? nagCount + 1 : 1; nagLast = now;
+  nagMode = nagCount >= 3 ? 'angry' : 'normal';
+  if (nagMode === 'angry') { nagCount = 0; angryAudio(); }
+  else if (audio()) {
     const t = ctx.currentTime;
     click(t, 1800, .4); tone(master, t + .01, 'sine', 300, 180, .12, .5, 900);
     tone(master, t + .12, 'square', 880, 880, .16, .13, 2200); tone(master, t + .32, 'square', 587, 587, .3, .13, 2200);
   }
   if (navigator.vibrate) navigator.vibrate(15);
-  const fresh = !nagT0 && !scanT0 && !qT0; scanT0 = 0; qT0 = 0; dev.style.translate = ''; stopScanAudio(); nagT0 = performance.now();
+  const fresh = !nagT0 && !scanT0 && !qT0; scanT0 = 0; qT0 = 0; dev.style.translate = ''; if (nagMode !== 'angry') stopScanAudio(); nagT0 = performance.now();
   if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
 });
 port.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') port.dispatchEvent(new PointerEvent('pointerdown')); });
