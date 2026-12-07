@@ -116,14 +116,13 @@ img = bg * (1 - M[..., None]) + wid * M[..., None]
 BH = 68; y0 = OH - BH
 ys = np.arange(OH, dtype=np.float32)
 f = np.ones(OH, np.float32)
-f[y0 - 4:y0 - 1] = 0.6                          # groove where panel meets the lip
-f[y0:y0 + 4] = 1.7                             # lit top edge of the lip
-t = np.clip((ys - (y0 + 4)) / (BH - 16), 0, 1)
-face = (1.05 - 0.45 * t)                        # chamfer turning away from the light
-f = np.where((ys >= y0 + 4) & (ys < OH - 12), face, f)
-f[OH - 12:] = 0.3                              # underside in shadow
+# soft contact shadow above the lip, a gentle rounded highlight, then the chamfer falling into shadow
+f *= 1 - 0.18 * np.exp(-((ys - (y0 - 3)) / 3.0) ** 2)
+f *= 1 + 0.16 * np.exp(-((ys - (y0 + 4)) / 3.5) ** 2)
+t = np.clip((ys - (y0 + 6)) / (BH - 18), 0, 1)
+f = np.where(ys >= y0 + 8, (0.95 - 0.40 * t) * f, f)
+f = np.where(ys >= OH - 12, 0.35, f)
 img = img * f[:, None, None]
-img[y0:y0 + 4] += 45
 # rounded lower corners
 R = 70
 for cx in (R, OW - 1 - R):

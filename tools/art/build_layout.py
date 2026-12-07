@@ -167,6 +167,7 @@ for w_, ox, oy, sc in [(bolts,38,0,1),(plate42,232,12,1),(knob,440,4,1),(hole1,5
                        (push,288,120,1),(screwA,236,120,.9),(screwB,506,266,.9)]:
     place(w_, int(cx + (ox - cx)*GS), int(y + oy*GS), sc*GS)
 
+place(screwA, 14, H - BEV - 38, 0.8); place(screwB, W - 14 - 28, H - BEV - 38, 0.8)   # bottom corner screws
 np.save('bg.npy', bg); np.save('comp.npy', canvas); np.save('wm.npy', WM); np.save('boxes.npy', np.array(BOXES))
 work = np.clip(canvas, 0, 255).astype(np.uint8)
 Image.fromarray(work).save('work.png')
