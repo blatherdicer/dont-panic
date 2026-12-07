@@ -33,15 +33,15 @@ body{display:grid;place-items:center;padding:env(safe-area-inset-top) env(safe-a
 </style></head><body>
 
 <style>
-.dev{position:relative;height:min(100dvh,calc(100vw * 2796 / 1290));aspect-ratio:1290/2796;overflow:hidden;border-radius:clamp(0px,2vw,28px);box-shadow:0 20px 60px #000}
+.dev{position:relative;height:min(100dvh,calc(100vw * 2616 / 1290));aspect-ratio:1290/2616;overflow:hidden;border-radius:clamp(0px,2vw,28px);box-shadow:0 20px 60px #000}
 .bgimg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
 canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #glow{mix-blend-mode:screen}
 .spill{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;
-  background:radial-gradient(circle at 62.95% 87.55%,rgba(var(--red),.6) 0,rgba(var(--red),.25) 18%,rgba(var(--red),.07) 38%,transparent 60%);mix-blend-mode:screen}
-.halo{position:absolute;left:62.95%;top:87.55%;width:46%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .25s;
+  background:radial-gradient(circle at 62.95% 84.52%,rgba(var(--red),.6) 0,rgba(var(--red),.25) 18%,rgba(var(--red),.07) 38%,transparent 60%);mix-blend-mode:screen}
+.halo{position:absolute;left:62.95%;top:84.52%;width:46%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .25s;
   background:radial-gradient(circle,rgba(255,90,60,.95) 0,rgba(var(--red),.75) 30%,rgba(var(--red),.25) 52%,transparent 70%);mix-blend-mode:screen}
-.btn{position:absolute;left:62.95%;top:87.55%;width:22.64%;aspect-ratio:1;translate:-50% -50%;border:0;padding:0;border-radius:50%;background:none;cursor:pointer;transition:scale .09s ease-out,filter .09s}
+.btn{position:absolute;left:62.95%;top:84.52%;width:22.64%;aspect-ratio:1;translate:-50% -50%;border:0;padding:0;border-radius:50%;background:none;cursor:pointer;transition:scale .09s ease-out,filter .09s}
 .btn img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;pointer-events:none}
 .btn .lit{opacity:0;transition:opacity .12s}
 .btn:focus-visible{outline:3px solid #fff8;outline-offset:6px}
@@ -55,12 +55,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 @keyframes flick{0%,100%{opacity:1}46%{opacity:.82}48%{opacity:1}}
 .dev.jolt{animation:jolt .18s}
 @keyframes jolt{0%{translate:0 0}30%{translate:0 3px}60%{translate:-1px -1px}100%{translate:0 0}}
-.port{position:absolute;left:59.53%;top:62.77%;width:20%;aspect-ratio:1;translate:-50% -50%;border:0;padding:0;border-radius:50%;background:none;cursor:pointer}
+.port{position:absolute;left:59.53%;top:58.75%;width:20%;aspect-ratio:1;translate:-50% -50%;border:0;padding:0;border-radius:50%;background:none;cursor:pointer}
 .port:focus-visible{outline:3px solid #fff8;outline-offset:4px}
 .paused{position:absolute;inset:0;display:grid;place-items:center;background:#000a;color:#f2e6c8;font-size:clamp(15px,4vw,20px);z-index:5;cursor:pointer}
 .paused[hidden]{display:none}
 .full body{padding:0;display:block}
-.full .dev{position:fixed;left:0;top:0;width:100vw;height:auto;aspect-ratio:1290/2796;border-radius:0;box-shadow:none}
+.full .dev{position:fixed;left:0;top:0;width:100vw;height:auto;aspect-ratio:1290/2616;border-radius:0;box-shadow:none}
 </style>
 <main class="dev" id="dev" aria-label="Don't Panic device">
   <img class="bgimg" id="bgimg" src="__DEVICE__" alt="">
@@ -77,17 +77,17 @@ canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 
 <script>
 {
-// ---------- geometry (device image pixels, 1290 x 2796) ----------
+// ---------- geometry (device image pixels, 1290 x 2616) ----------
 const G = {
-  glass: [184, 556, 905, 452],
-  small: [133, 1300, 556, 150],
-  label: [795, 1347, 222, 51],
-  gauges: [[188, 1755, 72], [440, 1755, 72]],
-  port: [768, 1755, 100],
-  hole2: [1112, 1372, 45], hole1: [1185, 2094, 45],
-  knob: [1025, 2089, 74],
-  plate: [496, 2021, 397, 175],
-  bolts: [[165,2271],[259,2271],[350,2271],[165,2414],[259,2414],[350,2414],[165,2557],[259,2557],[350,2557]],
+  glass: [184, 376, 905, 452],
+  small: [133, 1101, 556, 150],
+  label: [795, 1148, 222, 51],
+  gauges: [[188, 1537, 72], [440, 1537, 72]],
+  port: [768, 1537, 100],
+  hole2: [1112, 1173, 45], hole1: [1185, 1857, 45],
+  knob: [1025, 1852, 74],
+  plate: [496, 1784, 397, 175],
+  bolts: [[165,2034],[259,2034],[350,2034],[165,2177],[259,2177],[350,2177],[165,2320],[259,2320],[350,2320]],
 };
 // activation timetable (seconds after latch)
 const AT = { glitch: 2, glyphs: 3.6, klaxon: 3, small: 5, g1: 6.4, g2: 7.1, label: 8, hole2: 9, port: 10, bolts: 11, knob: 12, plate: 13, rings: 14, siren: 14.5, climax: 21 };
@@ -364,11 +364,11 @@ function ambience(T, I) {
   const a = T * (1.5 + 4 * I), bx = 645 + Math.cos(a) * 900, by = -200 + Math.abs(Math.sin(a)) * 900;
   radial(xg, bx, by, 1100, [[0, rgba(255, 30, 10, .25 * I)], [1, rgba(255, 0, 0, 0)]]);
   xg.fillStyle = rgba(255, 20, 0, (.05 + .12 * I) * (.5 + .5 * Math.sin(T * (3 + 9 * I))));
-  xg.fillRect(0, 0, 1290, 2796);
+  xg.fillRect(0, 0, 1290, 2616);
   if (climax) {
     const beat = (T - AT.climax) * 4;
-    if (beat % 1 < .15) { xg.fillStyle = 'rgba(255,240,230,.22)'; xg.fillRect(0, 0, 1290, 2796); }
-    radial(xb, 645, 1398, 1700, [[.45, 'rgba(0,0,0,0)'], [1, `rgba(0,0,0,${.35 + .25 * (beat % 1)})`]]);
+    if (beat % 1 < .15) { xg.fillStyle = 'rgba(255,240,230,.22)'; xg.fillRect(0, 0, 1290, 2616); }
+    radial(xb, 645, 1308, 1700, [[.45, 'rgba(0,0,0,0)'], [1, `rgba(0,0,0,${.35 + .25 * (beat % 1)})`]]);
   }
 }
 
