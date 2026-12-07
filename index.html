@@ -591,7 +591,7 @@ function stopScanAudio() {
   setTimeout(() => b.disconnect(), 300);
 }
 // ---------- 42=? plate: the Ultimate Question, a crash, and a grumpy mouse ----------
-const Q = { err: 4.2, debug: 5.0, open: 6.0, opened: 7.0, lamp: 6.8, stop: 9.6, turn: 9.9, step: 10.6, near: 12.2, grab: 12.55, slam: 13.05, back: 13.7, end: 14.8 };
+const Q = { err: 4.2, debug: 5.0, open: 6.0, opened: 7.0, lamp: 6.8, stop: 8.3, turn: 8.45, step: 8.8, near: 10.4, grab: 10.75, slam: 11.25, back: 11.9, end: 13.0 };
 let qT0 = 0;
 const easeIn = k => k * k * k, easeOut = k => 1 - (1 - k) ** 3, easeIO = k => k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
 const qRand = (() => { let s = 99; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -926,7 +926,7 @@ function q42(n) {
       const hy = lerp(wcy + R - 60, sh * .52, kk) - Math.abs(walk) * 6 * s;
       const cx = wcx + walk * 4 * s;
       const grump = clamp((n - Q.turn) / .4);
-      const blink = (n > Q.turn + .9 && n < Q.turn + 1.05) ? .9 : 0;
+      const blink = (n > Q.turn + .22 && n < Q.turn + .34) ? .9 : 0;
       const arms = clamp((n - Q.near) / (Q.grab - Q.near));
       // where the hatch edge is, in the mouse's local units, for the paws to hold
       // stretches up on its hind legs to reach; once it has hold, it rides down with the hatch so its arms keep their length
@@ -1046,9 +1046,9 @@ function q42Audio() {
   for (let k = Q.opened - .4; k < Q.stop; k += .45) { tone(b, t + k, 'sine', 2600, 3100, .09, .045, 8000); tone(b, t + k + .1, 'sine', 3100, 2500, .08, .03, 8000); }
   for (let k = Q.opened - .4; k < Q.stop; k += .07) click(t + k, 4500, .05, b);
   // squeaks slow down as the wheel stops, then a grumpy squeak
-  for (const [k, f0] of [[Q.stop + .2, 2500], [Q.stop + .8, 2300], [Q.stop + 1.7, 2100]]) tone(b, t + k, 'sine', f0, f0 * 1.1, .1, .03, 8000);
+  for (const [k, f0] of [[Q.stop + .1, 2500], [Q.stop + .35, 2300], [Q.stop + .7, 2100]]) tone(b, t + k, 'sine', f0, f0 * 1.1, .1, .03, 8000);
   tone(b, t + Q.turn + .1, 'sine', 1100, 700, .3, .12, 4000);
-  { const hz = noise(), hf = ctx.createBiquadFilter(), hg = ctx.createGain(); hf.type = 'bandpass'; hf.frequency.value = 1500; hf.Q.value = 2; hz.connect(hf); hf.connect(hg); hg.connect(b); env(hg, t + Q.turn + .45, .02, .12, .25); hz.start(t + Q.turn + .45); hz.stop(t + Q.turn + .8); }
+  { const hz = noise(), hf = ctx.createBiquadFilter(), hg = ctx.createGain(); hf.type = 'bandpass'; hf.frequency.value = 1500; hf.Q.value = 2; hz.connect(hf); hf.connect(hg); hg.connect(b); env(hg, t + Q.turn + .3, .02, .12, .25); hz.start(t + Q.turn + .3); hz.stop(t + Q.turn + .65); }
   // footsteps getting closer
   for (let k = Q.step, i = 0; k < Q.near; k += .29, i++) click(t + k, 1800 - i * 80, .08 + i * .04, b);
   // grab, scrape, SLAM
