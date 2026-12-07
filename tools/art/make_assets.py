@@ -1,7 +1,7 @@
 import numpy as np, cv2, sys
 from PIL import Image
 out = sys.argv[1]
-im = np.array(Image.open('Dont_Panic_app.png').convert('RGB')).astype(np.float32)
+im = np.array(Image.open(sys.argv[2] if len(sys.argv) > 2 else 'Dont_Panic_app.png').convert('RGB')).astype(np.float32)
 Image.fromarray(im.astype(np.uint8)).save(f'{out}/device.jpg', quality=88, optimize=True, progressive=True)
 cx, cy, R = 812, 2211, 146
 crop = im[cy-R:cy+R, cx-R:cx+R].copy()

@@ -4,8 +4,8 @@ from PIL import Image, ImageFilter
 random.seed(7); np.random.seed(7)
 src = np.array(Image.open('src.jpg').convert('RGB')).astype(np.float32)
 
-W, H = 603, 1223          # working canvas (source pixel scale)
-OUT = (1290, 2616)        # iPhone 15 Pro Max
+W, H = 603, 1307          # working canvas (source pixel scale)
+OUT = (1290, 2796)        # iPhone 15 Pro Max
 
 # ---------- 1. texture synthesis (image quilting) from clean yellow areas ----------
 clean_rects = [  # x0,y0,x1,y1 in source
@@ -140,12 +140,12 @@ hole2   = cut_circle(596, 1160, 46, 4)
 # layout v2 — clear zone at top for clock/status bar, rows evenly spaced
 TOP = 85
 BEV = 32
-place(screwA, 18, 18, 0.8); place(screwB, W - 18 - 35, 18, 0.8)
+place(screwA, 18, 84, 0.8); place(screwB, W - 18 - 35, 84, 0.8)
 def wh(w, sc=1.0):
     return int(w[1].shape[1]*sc), int(w[1].shape[0]*sc)
 GS = 1.0   # bolt/PUSH group scale
 rows_h = [wh(screen,0.9)[1], wh(smalld)[1], wh(port,0.9)[1], int(330*GS)]
-gap = (H - TOP - BEV - sum(rows_h)) // 5
+gap = 35   # fixed so widget positions match the app geometry
 print('gap', gap, rows_h)
 y = TOP + gap
 # row 1: main screen
@@ -173,5 +173,5 @@ work = np.clip(canvas, 0, 255).astype(np.uint8)
 Image.fromarray(work).save('work.png')
 big = Image.fromarray(work).resize(OUT, Image.LANCZOS)
 big = big.filter(ImageFilter.UnsharpMask(radius=2, percent=60, threshold=2))
-big.save('Dont_Panic_app_raw.png')
+big.save('Dont_Panic_full_raw.png')
 print('done')

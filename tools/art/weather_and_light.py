@@ -2,7 +2,7 @@ import numpy as np, cv2
 from PIL import Image
 
 rng = np.random.default_rng(42)
-OW, OH = 1290, 2616
+OW, OH = 1290, 2796
 bg = np.load('bg.npy'); comp = np.load('comp.npy'); wm = np.load('wm.npy'); boxes = np.load('boxes.npy')
 h0, w0 = wm.shape
 k = OW / w0
@@ -146,7 +146,7 @@ hsv[..., 1] = np.clip(hsv[..., 1] * 1.15, 0, 255)
 x = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2RGB).astype(np.float32)
 # tilt-shift: soft focus falloff at the very top and bottom
 bl = cv2.GaussianBlur(x, (0, 0), 5)
-t = np.clip((OH * 0.07 - yy) / (OH * 0.07), 0, 1)[..., None]
+t = np.zeros((OH, OW, 1), np.float32)   # no top blur
 x = x * (1 - t) + bl * t
 # dust specks + fine grain
 dust = (rng.random((OH, OW)) > 0.9993).astype(np.float32)
@@ -154,7 +154,7 @@ dust = cv2.GaussianBlur(cv2.dilate(dust, np.ones((2, 2))), (0, 0), 0.7)
 x = blend(x, (215, 205, 180), np.clip(dust * 0.6, 0, 1))
 x += rng.normal(0, 3.2, x.shape).astype(np.float32)
 out = Image.fromarray(np.clip(x, 0, 255).astype(np.uint8))
-out.save('Dont_Panic_app.png')
-out.resize((OW // 2, OH // 2), Image.LANCZOS).save('preview_app.png')
+out.save('Dont_Panic_full.png')
+out.resize((OW // 2, OH // 2), Image.LANCZOS).save('preview_full.png')
 out.crop((300, 1700, 1290, 2796)).save('crop.png')
 print('ok')
