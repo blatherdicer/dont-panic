@@ -772,7 +772,7 @@ function mouseSprites() {
     MS.ear = c; }
   // ---- arm: furry tapered limb pointing up, local box x -9..9, y -60..0 ----
   { const c = cnv(18 * SPR, 62 * SPR), x = c.getContext('2d'); x.setTransform(SPR, 0, 0, SPR, 9 * SPR, 61 * SPR);
-    const p = new Path2D(); p.moveTo(-8, 0); p.bezierCurveTo(-8, -30, -5, -50, -4, -60); p.lineTo(4, -60); p.bezierCurveTo(5, -50, 8, -30, 8, 0); p.closePath();
+    const p = new Path2D(); p.moveTo(-8, -6); p.bezierCurveTo(-8, -30, -5, -50, -4, -60); p.lineTo(4, -60); p.bezierCurveTo(5, -50, 8, -30, 8, -6); p.bezierCurveTo(8, 2, -8, 2, -8, -6); p.closePath();
     furShape(x, p, [-9, -61, 9, 1], { n: 2600, len: 2.4, base: '#e6e4e8', dir: () => -Math.PI / 2, tone: px => 240 - Math.abs(px) * 3 });
     MS.arm = c; }
   MS.ready = true; return MS;
@@ -829,7 +829,7 @@ function mouseFront(x, cx, hy, s, grump, blink, arms, armTop) {
   x.save(); x.translate(cx, hy); x.scale(s, s);
   // shadow on the floor in front of the feet
   x.fillStyle = 'rgba(0,0,0,.4)'; x.beginPath(); x.ellipse(0, 140, 58, 8, 0, 0, 7); x.fill();
-  x.drawImage(M.body, -60, 18, 120, 122);
+  const bodyAt = () => x.drawImage(M.body, -60, 18, 120, 122);
   const drawArms = () => {
   // arms: hanging by the chest, or reaching up to the hatch
   for (const sd of [-1, 1]) {
@@ -844,7 +844,7 @@ function mouseFront(x, cx, hy, s, grump, blink, arms, armTop) {
     x.restore();
   }
   };
-  drawArms();
+  drawArms(); bodyAt();
   // ears flatten back a little when cross
   for (const sd of [-1, 1]) { x.save(); x.translate(sd * 34, -32 + grump * 4); x.rotate(sd * (.15 + grump * .45)); x.drawImage(M.ear, -27, -27, 54, 54); x.restore(); }
   x.drawImage(M.head, -50, -45, 100, 86);
@@ -929,8 +929,10 @@ function q42(n) {
       const blink = (n > Q.turn + .9 && n < Q.turn + 1.05) ? .9 : 0;
       const arms = clamp((n - Q.near) / (Q.grab - Q.near));
       // where the hatch edge is, in the mouse's local units, for the paws to hold
-      const hyG = hy - arms * (hy - sh * .36);              // stretches up on its hind legs to reach
-      const armTop = (edge - 6 - hyG) / s;
+      // stretches up on its hind legs to reach; once it has hold, it rides down with the hatch so its arms keep their length
+      const holding = n >= Q.grab;
+      const hyG = holding ? edge + sh * .36 : hy - arms * (hy - sh * .36);
+      const armTop = holding ? (-6 - sh * .36) / s : (edge - 6 - hyG) / s;
       if (n >= Q.turn && n < Q.step + .3) { x.fillStyle = 'rgba(255,255,255,.85)'; x.font = mono(20); x.textAlign = 'center'; x.fillText('hmph.', cx + 70, hy - 50); }
       mouseFront(x, cx, hyG, s, grump, blink, arms, armTop);
     }
