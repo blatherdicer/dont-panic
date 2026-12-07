@@ -56,6 +56,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .dev.jolt{animation:jolt .18s}
 @keyframes jolt{0%{translate:0 0}30%{translate:0 3px}60%{translate:-1px -1px}100%{translate:0 0}}
 .port{position:absolute;left:59.53%;top:54.97%;width:20%;aspect-ratio:1;translate:-50% -50%;border:0;padding:0;border-radius:50%;background:none;cursor:pointer}
+.port.scan{left:86.2%;top:41.95%;width:15.5%}
 .port:focus-visible{outline:3px solid #fff8;outline-offset:4px}
 .paused{position:absolute;inset:0;display:grid;place-items:center;background:#000a;color:#f2e6c8;font-size:clamp(15px,4vw,20px);z-index:5;cursor:pointer}
 .paused[hidden]{display:none}
@@ -73,6 +74,7 @@ html.full{height:auto;overflow:hidden;overscroll-behavior:none}
     <img src="__CAP__" alt=""><img class="lit" src="__CAPLIT__" alt="">
   </button>
   <button class="port" id="port" aria-label="Porthole"></button>
+  <button class="port scan" id="scan" aria-label="Scanner socket"></button>
   <canvas id="glow"></canvas>
   <div class="paused" id="paused" hidden>Paused · tap to resume</div>
 </main>
@@ -404,13 +406,196 @@ function nag(n) {
   xg.restore();
   radial(xg, pcx, pcy, r * 2.3, [[.4, rgba(255, 150, 60, .35 * pa)], [1, rgba(255, 80, 0, 0)]]);
 }
+// ---------- scan socket: "Scan initiated..." -> terminal -> "Mostly Harmless" ----------
+const SCAN = { log: .8, done: 5.6, end: 10.2 };   // terminal starts, success, back to idle
+let scanT0 = 0, scanBus = null;
+const SCAN_LINES = (() => {
+  const L = [
+    '> boot scan_core v4.2 --profile=sub-etha', 'sensor array .......... ONLINE', 'calibrating lidar ...... OK',
+    '> lock target --range=0.6m', 'target acquired [bipedal]', '> spectro --bands=0x00-0xFF',
+    'mass 0.07t  temp 310.2K  pulse 72', '> query galactic_db/species', 'scanning 9,184,302 records',
+    'match? vogon ............. NO', 'match? betelgeusian ...... NO', 'match? dentrassi ......... NO',
+    'match? terran (ape-desc.)  98.7%', '> threat_assess --verbose', 'towel present ........... UNKNOWN',
+    'tea dependency .......... HIGH', 'improbability ........... 1:2^276709', '> cross-ref guide_entry/earth',
+    'entry rev. 2 loaded', 'aggregating verdict ...', 'verdict ready'];
+  let t = SCAN.log;
+  return L.map((text, i) => { const at = t; t += lerp(.36, .12, i / L.length); return { at, text }; });
+})();
+function scan(n) {
+  const fade = n < SCAN.end - 1.2 ? 1 : clamp((SCAN.end - n) / 1.2);
+  const ramp = ss(0, .6, n) * fade, ok = n >= SCAN.done;
+  const [sx, sy, sw, sh] = G.glass, cx = sx + sw / 2, cy = sy + sh / 2, x = xb, y = xg;
+  // ----- screen -----
+  x.save(); x.beginPath(); x.roundRect ? x.roundRect(sx, sy, sw, sh, 26) : x.rect(sx, sy, sw, sh); x.clip();
+  x.globalAlpha = fade;
+  x.fillStyle = '#03100f'; x.fillRect(sx, sy, sw, sh);
+  radial(x, cx, cy, sw * .7, [[0, 'rgba(10,60,70,.55)'], [1, 'rgba(0,0,0,0)']]);
+  const mono = s => `600 ${s}px ui-monospace, Menlo, Consolas, monospace`;
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+  if (n < SCAN.log) {                                      // typed title
+    const msg = 'SCAN INITIATED...', k = Math.floor(clamp(n / .55) * msg.length);
+    x.font = mono(58); x.textAlign = 'center';
+    x.fillStyle = 'rgba(80,255,220,.25)'; x.fillText(msg.slice(0, k), cx + 2, cy + 22);
+    x.fillStyle = '#7dffe6'; x.fillText(msg.slice(0, k) + (Math.floor(n * 6) % 2 ? '_' : ' '), cx, cy + 20);
+  } else if (!ok) {                                        // scrolling command line
+    const lh = 34, pad = 24, rows = Math.floor((sh - 2 * pad - 44) / lh);
+    const shown = SCAN_LINES.filter(l => l.at <= n);
+    x.font = mono(27);
+    x.fillStyle = '#4fe3c1'; x.fillText('SCAN INITIATED...', sx + pad, sy + pad + 18);
+    const vis = shown.slice(-rows);
+    vis.forEach((l, i) => {
+      const last = i === vis.length - 1, chars = last ? Math.floor(clamp((n - l.at) / .1) * l.text.length) : l.text.length;
+      x.fillStyle = l.text.startsWith('>') ? '#9fd8ff' : (/NO$/.test(l.text) ? '#3aa58f' : '#6dffb0');
+      x.fillText(l.text.slice(0, chars) + (last && Math.floor(n * 8) % 2 ? '█' : ''), sx + pad, sy + pad + 18 + (i + 1) * lh);
+    });
+    // progress bar
+    const p = clamp((n - SCAN.log) / (SCAN.done - SCAN.log)), bw = sw - 2 * pad, by = sy + sh - pad - 18;
+    x.strokeStyle = '#2fb7a0'; x.lineWidth = 2; x.strokeRect(sx + pad, by, bw, 16);
+    x.fillStyle = '#5fffd0'; x.fillRect(sx + pad + 3, by + 3, (bw - 6) * p, 10);
+    x.font = mono(18); x.textAlign = 'right'; x.fillStyle = '#9fffe0'; x.fillText(Math.floor(p * 100) + '%', sx + sw - pad, by - 6);
+    // sweeping scan line
+    const ly = sy + ((n * 260) % sh);
+    const g = x.createLinearGradient(0, ly - 40, 0, ly + 4);
+    g.addColorStop(0, 'rgba(90,255,220,0)'); g.addColorStop(1, 'rgba(120,255,230,.35)');
+    x.fillStyle = g; x.fillRect(sx, ly - 40, sw, 44);
+  } else {                                                 // friendly verdict
+    const k = n - SCAN.done, pop = 1 + .12 * Math.exp(-k * 6) * Math.cos(k * 18);
+    x.save(); x.translate(cx, cy + 8); x.scale(pop, pop); x.textAlign = 'center';
+    x.font = `700 96px ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Nunito", system-ui, sans-serif`;
+    x.fillStyle = 'rgba(140,255,190,.25)'; for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) x.fillText('Mostly Harmless', dx, 30 + dy);
+    x.fillStyle = '#b6ffcf'; x.fillText('Mostly Harmless', 0, 30);
+    x.restore();
+    if (k < .25) { x.fillStyle = `rgba(200,255,230,${.6 * (1 - k / .25)})`; x.fillRect(sx, sy, sw, sh); }
+  }
+  x.fillStyle = 'rgba(0,0,0,.25)'; for (let yy = sy; yy < sy + sh; yy += 5) x.fillRect(sx, yy, sw, 2);
+  radial(x, cx, cy, sw * .62, [[.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.55)']]);
+  x.globalAlpha = 1; x.restore();
+  radial(y, cx, cy, sw * .75, [[.45, ok ? rgba(120, 255, 170, .3 * fade) : rgba(60, 220, 255, .28 * ramp)], [1, 'rgba(0,0,0,0)']]);
+
+  // ----- widgets: a calm sweep instead of an alarm -----
+  const calm = ok ? .55 : 1, A = ramp * calm;
+  const C = ok ? [110, 255, 160] : [60, 220, 255];          // cyan while scanning, green once done
+  // scanning beam sweeping the whole panel, up and down
+  if (!ok) {
+    const ph = (n * .8) % 2, by = 2796 * (ph < 1 ? ph : 2 - ph);
+    const g = y.createLinearGradient(0, by - 140, 0, by + 140);
+    g.addColorStop(0, 'rgba(40,200,255,0)'); g.addColorStop(.5, rgba(80, 230, 255, .28 * ramp)); g.addColorStop(1, 'rgba(40,200,255,0)');
+    y.fillStyle = g; y.fillRect(0, by - 140, 1290, 280);
+    y.fillStyle = rgba(170, 255, 255, .5 * ramp); y.fillRect(0, by - 1.5, 1290, 3);
+  } else if (n - SCAN.done < .5) {                           // green "pass" wash
+    y.fillStyle = rgba(120, 255, 170, .3 * (1 - (n - SCAN.done) / .5)); y.fillRect(0, 0, 1290, 2796);
+  }
+  // small display: oscilloscope trace
+  { const [qx, qy, qw, qh] = G.small;
+    x.save(); x.globalAlpha = A; x.beginPath(); x.rect(qx, qy, qw, qh); x.clip();
+    x.fillStyle = '#021214'; x.fillRect(qx, qy, qw, qh);
+    x.strokeStyle = 'rgba(60,200,180,.25)'; x.lineWidth = 1; x.beginPath();
+    for (let gx = qx; gx < qx + qw; gx += 40) { x.moveTo(gx, qy); x.lineTo(gx, qy + qh); }
+    x.moveTo(qx, qy + qh / 2); x.lineTo(qx + qw, qy + qh / 2); x.stroke();
+    x.lineWidth = 3; x.strokeStyle = ok ? '#8dffb4' : '#5ff0ff'; x.beginPath();
+    for (let i = 0; i <= qw; i += 4) {
+      const u = i / qw, amp = ok ? .12 : .35;
+      const v = Math.sin(u * 18 + n * 9) * .6 + Math.sin(u * 47 - n * 13) * .25 + (Math.random() - .5) * (ok ? .02 : .12);
+      const py = qy + qh / 2 - v * qh * amp;
+      i ? x.lineTo(qx + i, py) : x.moveTo(qx, py);
+    }
+    x.stroke(); x.restore();
+    radial(y, qx + qw / 2, qy + qh / 2, qw * .55, [[0, rgba(...C, .18 * A)], [1, rgba(...C, 0)]]); }
+  // gauges: smooth synchronised sweep
+  G.gauges.forEach(([gx, gy, r], i) => {
+    const v = ok ? .5 : .5 + .38 * Math.sin(n * 2.4 + i * Math.PI), ang = lerp(-2.3, 2.3, v) - Math.PI / 2;
+    radial(y, gx, gy, r * 1.05, [[0, rgba(...C, .35 * A)], [1, rgba(...C, 0)]]);
+    x.save(); x.globalAlpha = A; x.translate(gx, gy); x.rotate(ang); x.lineCap = 'round';
+    x.strokeStyle = ok ? '#7dffb0' : '#5ee8ff'; x.lineWidth = 4; x.beginPath(); x.moveTo(0, r * .15); x.lineTo(0, -r * .82); x.stroke();
+    x.fillStyle = '#1c2426'; x.beginPath(); x.arc(0, 0, 8, 0, 7); x.fill(); x.restore();
+  });
+  // label strip: ping-pong scanner light
+  { const [lx, ly, lw, lh] = G.label, n10 = 10, ph = (n * 1.6) % 2, pos = (ph < 1 ? ph : 2 - ph) * (n10 - 1);
+    for (let i = 0; i < n10; i++) {
+      const a = clamp(1 - Math.abs(i - pos) / 1.6) * A; if (a <= 0) continue;
+      radial(y, lx + 18 + i * (lw - 36) / (n10 - 1), ly + lh / 2, 20, [[0, rgba(220, 255, 240, a)], [.3, rgba(...C, .8 * a)], [1, rgba(...C, 0)]]);
+    } }
+  // the pressed socket glows strongest; the other one answers in green
+  { const [hx, hy, r] = G.hole2, p = .75 + .25 * Math.sin(n * 7);
+    radial(y, hx, hy, r * 1.7, [[0, rgba(220, 255, 255, .9 * A * p)], [.3, rgba(...C, .8 * A * p)], [1, rgba(...C, 0)]]); }
+  { const [hx, hy, r] = G.hole1, p = .5 + .5 * Math.sin(n * 3 + 1);
+    radial(y, hx, hy, r * 1.5, [[0, rgba(200, 255, 210, .7 * A * p)], [.35, rgba(60, 255, 120, .6 * A * p)], [1, 'rgba(0,255,100,0)']]); }
+  // porthole: radar sweep
+  { const [px, py, r] = G.port, a0 = n * 3.2;
+    y.save(); y.beginPath(); y.arc(px, py, r, 0, 7); y.clip();
+    radial(y, px, py, r, [[0, rgba(30, 120, 110, .5 * A)], [1, rgba(0, 40, 50, .3 * A)]]);
+    for (let k = 0; k < 18; k++) {
+      y.fillStyle = rgba(...C, (.5 - k * .027) * A);
+      y.beginPath(); y.moveTo(px, py); y.arc(px, py, r, a0 - k * .06 - .06, a0 - k * .06); y.closePath(); y.fill();
+    }
+    y.strokeStyle = rgba(...C, .35 * A); y.lineWidth = 2;
+    for (const rr of [.33, .66]) { y.beginPath(); y.arc(px, py, r * rr, 0, 7); y.stroke(); }
+    const bl = [[.5, 1.1], [.75, 3.9], [.3, 5.2]];
+    for (const [d, ang] of bl) {
+      const age = ((a0 - ang) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      radial(y, px + Math.cos(ang) * r * d, py + Math.sin(ang) * r * d, 14, [[0, rgba(220, 255, 240, A * clamp(1 - age / 3))], [1, 'rgba(0,0,0,0)']]);
+    }
+    y.restore(); }
+  // bolt panel: rows light top to bottom in a rolling wave
+  G.bolts.forEach(([bx, by], i) => {
+    const row = Math.floor(i / 3), col = i % 3, ph = (n * 2.2 - row * .5 - col * .12) % 1.5;
+    const a = (ok ? .6 : clamp(1 - Math.abs(ph - .3) * 3)) * A; if (a <= .02) return;
+    radial(y, bx, by, 32, [[0, rgba(220, 255, 240, a)], [.28, rgba(...(row === 1 ? [80, 255, 140] : C), .85 * a)], [1, 'rgba(0,0,0,0)']]);
+  });
+  // knob turns gently back and forth
+  if (img.complete) { const [kx, ky, r] = G.knob, ang = Math.sin(n * 1.7) * .7 * ramp;
+    x.save(); x.beginPath(); x.arc(kx, ky, r, 0, 7); x.clip(); x.translate(kx, ky); x.rotate(ang);
+    x.drawImage(img, kx - r, ky - r, 2 * r, 2 * r, -r, -r, 2 * r, 2 * r); x.restore(); }
+  // 42=? plate: steady cool backlight
+  { const [px, py, pw, ph] = G.plate;
+    y.fillStyle = rgba(...C, .14 * A); y.fillRect(px, py, pw, ph); }
+}
+function scanAudio() {
+  if (!audio()) return;
+  stopScanAudio();
+  const t = ctx.currentTime, b = scanBus = ctx.createGain(); b.gain.value = 1; b.connect(master);
+  click(t, 2200, .4, b);
+  tone(b, t, 'sine', 400, 1600, .35, .25, 4000);                         // power-up chirp
+  // tremolo hum under the whole scan
+  const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain();
+  o.type = 'triangle'; o.frequency.value = 140; lfo.frequency.value = 6; lg.gain.value = .04;
+  lfo.connect(lg); lg.connect(g.gain); o.connect(g); g.connect(b);
+  g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.07, t + .5);
+  g.gain.setValueAtTime(.07, t + SCAN.done - .1); g.gain.linearRampToValueAtTime(0, t + SCAN.done + .2);
+  o.start(t); lfo.start(t); o.stop(t + SCAN.done + .3); lfo.stop(t + SCAN.done + .3);
+  // sonar pings with a faint echo
+  for (let p = .7; p < SCAN.done - .2; p += .62) {
+    tone(b, t + p, 'sine', 1480, 1400, .35, .16, 5000);
+    tone(b, t + p + .18, 'sine', 1480, 1400, .3, .05, 3000);
+  }
+  // swept-noise whooshes following the beam
+  for (let w = .3; w < SCAN.done - .4; w += 1.25) {
+    const nz = noise(), f = ctx.createBiquadFilter(), ng = ctx.createGain();
+    f.type = 'bandpass'; f.Q.value = 4; f.frequency.setValueAtTime(400, t + w); f.frequency.exponentialRampToValueAtTime(3200, t + w + .62); f.frequency.exponentialRampToValueAtTime(400, t + w + 1.24);
+    nz.connect(f); f.connect(ng); ng.connect(b); env(ng, t + w, .3, .12, .9); nz.start(t + w); nz.stop(t + w + 1.25);
+  }
+  // data blips as each command line prints
+  for (const l of SCAN_LINES) tone(b, t + l.at, 'square', 2200 + Math.random() * 1600, 2200 + Math.random() * 1600, .03, .03, 6000);
+  // success: rising major arpeggio then a soft chord
+  const s = t + SCAN.done;
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(b, s + i * .09, 'triangle', f, f, .35, .2, 6000));
+  [523.25, 659.25, 783.99].forEach(f => tone(b, s + .4, 'sine', f, f, 1.6, .1, 3000));
+}
+function stopScanAudio() {
+  if (!scanBus || !ctx) return;
+  const b = scanBus, t = ctx.currentTime; scanBus = null;
+  b.gain.cancelScheduledValues(t); b.gain.setValueAtTime(b.gain.value, t); b.gain.linearRampToValueAtTime(0, t + .1);
+  setTimeout(() => b.disconnect(), 300);
+}
 function clearAll() { for (const x of [xb, xg]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cb.width, cb.height); } }
 function frame(now) {
   const T = (now - t0) / 1000, I = intensity(T);
   for (const x of [xb, xg]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cb.width, cb.height); x.setTransform(S, 0, 0, S, 0, 0); }
   if (!on) {
-    const n = (now - nagT0) / 1000;
-    if (nagT0 && n < NAG) { nag(n); raf = requestAnimationFrame(frame); } else { nagT0 = 0; clearAll(); }
+    const n = (now - nagT0) / 1000, m = (now - scanT0) / 1000;
+    if (scanT0 && m < SCAN.end) { scan(m); raf = requestAnimationFrame(frame); }
+    else if (nagT0 && n < NAG) { scanT0 = 0; nag(n); raf = requestAnimationFrame(frame); }
+    else { nagT0 = 0; scanT0 = 0; clearAll(); }
     return;
   }
   if (T >= AT.glitch) screen(T, I);
@@ -544,7 +729,7 @@ function sound(T, I) {
 
 // ---------- button ----------
 function engage() {
-  on = true; nagT0 = 0; t0 = performance.now(); dev.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
+  on = true; nagT0 = 0; scanT0 = 0; stopScanAudio(); t0 = performance.now(); dev.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
   dev.classList.remove('jolt'); void dev.offsetWidth; dev.classList.add('jolt');
   if (ctx) { const t = ctx.currentTime; click(t + .02); click(t + .09, 2400, .35); powerUp(t + .1); startSeq(); }
   setTimeout(() => on && dev.classList.add('armed'), 900);
@@ -581,14 +766,24 @@ port.addEventListener('pointerdown', e => {
     tone(master, t + .12, 'square', 880, 880, .16, .13, 2200); tone(master, t + .32, 'square', 587, 587, .3, .13, 2200);
   }
   if (navigator.vibrate) navigator.vibrate(15);
-  const fresh = !nagT0; nagT0 = performance.now();
+  const fresh = !nagT0 && !scanT0; scanT0 = 0; stopScanAudio(); nagT0 = performance.now();
   if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
 });
 port.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') port.dispatchEvent(new PointerEvent('pointerdown')); });
+const scanBtn = document.getElementById('scan');
+scanBtn.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (on) return;                       // ignored while the alarm sequence runs
+  if (navigator.vibrate) navigator.vibrate(12);
+  const fresh = !nagT0 && !scanT0; nagT0 = 0; scanT0 = performance.now();
+  scanAudio();
+  if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
+});
+scanBtn.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') scanBtn.dispatchEvent(new PointerEvent('pointerdown')); });
 const pausedEl = document.getElementById('paused');
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    nagT0 = 0;
+    nagT0 = 0; scanT0 = 0; stopScanAudio();
     if (on && !paused) { paused = true; pauseAt = performance.now(); cancelAnimationFrame(raf); dev.style.translate = ''; }
     if (ctx) ctx.suspend();
   } else if (paused) pausedEl.hidden = false;
