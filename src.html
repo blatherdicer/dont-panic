@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Don't Panic">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Don't Panic device</title>
+<style>
+/* VOICE ominous machine, no UI chrome
+   IDEA the device itself is the app; only the hardware reacts
+   PICTURE the weathered yellow panel, full height
+   COLOUR near-black surround, danger red, phosphor green
+   LAYOUT one centred device, contain-fit, safe-area padded */
+:root{color-scheme:dark;--red:255,26,10}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#050403;overflow:hidden}
+body{display:grid;place-items:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);font:15px/1.4 -apple-system,system-ui,sans-serif;color:#d9cdb0;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.dev{position:relative;height:min(100dvh,calc(100vw * 2796 / 1290));aspect-ratio:1290/2796;overflow:hidden;border-radius:clamp(0px,2vw,28px);box-shadow:0 20px 60px #000}
+.bgimg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#glow{mix-blend-mode:screen}
+.spill{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;
+  background:radial-gradient(circle at 62.95% 87.55%,rgba(var(--red),.6) 0,rgba(var(--red),.25) 18%,rgba(var(--red),.07) 38%,transparent 60%);mix-blend-mode:screen}
+.halo{position:absolute;left:62.95%;top:87.55%;width:46%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .25s;
+  background:radial-gradient(circle,rgba(255,90,60,.95) 0,rgba(var(--red),.75) 30%,rgba(var(--red),.25) 52%,transparent 70%);mix-blend-mode:screen}
+.btn{position:absolute;left:62.95%;top:87.55%;width:22.64%;aspect-ratio:1;translate:-50% -50%;border:0;padding:0;border-radius:50%;background:none;cursor:pointer;transition:scale .09s ease-out,filter .09s}
+.btn img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;pointer-events:none}
+.btn .lit{opacity:0;transition:opacity .12s}
+.btn:focus-visible{outline:3px solid #fff8;outline-offset:6px}
+.btn.down{scale:.92;filter:brightness(.8)}
+.on .btn .lit{opacity:1}
+.on .halo,.on .spill{opacity:1;animation:throb var(--beat,1.2s) ease-in-out infinite}
+.on .btn{scale:.95}
+.on .btn.down{scale:.92}
+.armed .btn .lit{animation:flick 1.2s steps(1) infinite}
+@keyframes throb{0%,100%{opacity:.55}45%{opacity:1}}
+@keyframes flick{0%,100%{opacity:1}46%{opacity:.82}48%{opacity:1}}
+.dev.jolt{animation:jolt .18s}
+@keyframes jolt{0%{translate:0 0}30%{translate:0 3px}60%{translate:-1px -1px}100%{translate:0 0}}
+.port{position:absolute;left:59.53%;top:62.77%;width:20%;aspect-ratio:1;translate:-50% -50%;border:0;padding:0;border-radius:50%;background:none;cursor:pointer}
+.port:focus-visible{outline:3px solid #fff8;outline-offset:4px}
+.paused{position:absolute;inset:0;display:grid;place-items:center;background:#000a;color:#f2e6c8;font-size:clamp(15px,4vw,20px);z-index:5;cursor:pointer}
+.paused[hidden]{display:none}
+.hint{position:absolute;left:62.95%;top:calc(87.55% - 15%);translate:-50% 0;font-size:clamp(11px,2.8vw,14px);color:#1d140a;background:#e2b23ccc;padding:4px 10px;border-radius:4px;pointer-events:none;transition:opacity .6s;white-space:nowrap}
+.hint.gone{opacity:0}
+</style>
+<main class="dev" id="dev" aria-label="Don't Panic device">
+  <img class="bgimg" id="bgimg" src="__DEVICE__" alt="">
+  <div class="spill"></div>
+  <div class="halo"></div>
+  <canvas id="base"></canvas>
+  <button class="btn" id="btn" aria-label="PUSH" aria-pressed="false">
+    <img src="__CAP__" alt=""><img class="lit" src="__CAPLIT__" alt="">
+  </button>
+  <button class="port" id="port" aria-label="Porthole"></button>
+  <canvas id="glow"></canvas>
+  <div class="paused" id="paused" hidden>Paused · tap to resume</div>
+  <div class="hint" id="hint">Tap PUSH to engage · tap again to abort</div>
+</main>
+
+<script>
+{
+// ---------- geometry (device image pixels, 1290 x 2796) ----------
+const G = {
+  glass: [184, 556, 905, 452],
+  small: [133, 1300, 556, 150],
+  label: [795, 1347, 222, 51],
+  gauges: [[188, 1755, 72], [440, 1755, 72]],
+  port: [768, 1755, 100],
+  hole2: [1112, 1372, 45], hole1: [1185, 2094, 45],
+  knob: [1025, 2089, 74],
+  plate: [496, 2021, 397, 175],
+  bolts: [[165,2271],[259,2271],[350,2271],[165,2414],[259,2414],[350,2414],[165,2557],[259,2557],[350,2557]],
+};
+// activation timetable (seconds after latch)
+const AT = { glitch: 2, glyphs: 3.6, klaxon: 3, small: 5, g1: 6.4, g2: 7.1, label: 8, hole2: 9, port: 10, bolts: 11, knob: 12, plate: 13, rings: 14, siren: 14.5, climax: 21 };
+
+const dev = document.getElementById('dev'), btn = document.getElementById('btn'), hint = document.getElementById('hint');
+const cb = document.getElementById('base'), cg = document.getElementById('glow');
+const xb = cb.getContext('2d'), xg = cg.getContext('2d');
+const img = document.getElementById('bgimg');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let on = false, t0 = 0, raf = 0, S = 1;
+
+function fit() {
+  const r = dev.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+  for (const c of [cb, cg]) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
+  S = cb.width / 1290;
+}
+new ResizeObserver(fit).observe(dev);
+
+// ---------- deterministic randomness + alien glyphs ----------
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const GLYPHS = Array.from({ length: 64 }, () => {
+  const strokes = [], n = 2 + Math.floor(rnd() * 4);
+  for (let i = 0; i < n; i++) {
+    const pts = [], m = 2 + Math.floor(rnd() * 2);
+    for (let j = 0; j < m; j++) pts.push([Math.floor(rnd() * 3), Math.floor(rnd() * 4)]);
+    strokes.push(pts);
+  }
+  const ring = rnd() < 0.35 ? [Math.floor(rnd() * 3), Math.floor(rnd() * 4), rnd() < .5 ? .35 : .15] : null;
+  return { strokes, ring };
+});
+function glyph(x, k, cx, cy, s) {          // glyph k centred at cx,cy, cell size s
+  const g = GLYPHS[k % GLYPHS.length], u = s / 4, ox = cx - u, oy = cy - 1.5 * u;
+  x.beginPath();
+  for (const p of g.strokes) { x.moveTo(ox + p[0][0] * u, oy + p[0][1] * u); for (const q of p.slice(1)) x.lineTo(ox + q[0] * u, oy + q[1] * u); }
+  if (g.ring) { x.moveTo(ox + g.ring[0] * u + g.ring[2] * u * 2, oy + g.ring[1] * u); x.arc(ox + g.ring[0] * u, oy + g.ring[1] * u, g.ring[2] * u * 2, 0, 7); }
+  x.stroke();
+}
+// segmented letters on a 3 x 6 grid, in the style of the original DON'T PANIC
+const FONT = {
+  P: [[[0,6],[0,3]],[[0,3],[0,0]],[[0,0],[3,0]],[[3,0],[3,3]],[[3,3],[0,3]]],
+  A: [[[0,6],[0,3]],[[0,3],[0,0]],[[0,0],[3,0]],[[3,0],[3,3]],[[3,3],[3,6]],[[0,3],[3,3]]],
+  N: [[[0,6],[0,0]],[[0,0],[3,6]],[[3,6],[3,0]]],
+  I: [[[0.4,0],[2.6,0]],[[1.5,0],[1.5,3]],[[1.5,3],[1.5,6]],[[0.4,6],[2.6,6]]],
+  C: [[[3,0],[0,0]],[[0,0],[0,3]],[[0,3],[0,6]],[[0,6],[3,6]]],
+  O: [[[0,0],[3,0]],[[3,0],[3,3]],[[3,3],[3,6]],[[3,6],[0,6]],[[0,6],[0,3]],[[0,3],[0,0]]],
+  W: [[[0,0],[0,6]],[[0,6],[1.5,4]],[[1.5,4],[3,6]],[[3,6],[3,0]]],
+  '!': [[[1.5,0],[1.5,4.1]],[[1.5,5.7],[1.5,5.75]]],
+  L: [[[0,0],[0,3]],[[0,3],[0,6]],[[0,6],[3,6]]],
+  E: [[[3,0],[0,0]],[[0,0],[0,3]],[[0,3],[0,6]],[[0,6],[3,6]],[[0,3],[2.4,3]]],
+  S: [[[3,0],[0,0]],[[0,0],[0,3]],[[0,3],[3,3]],[[3,3],[3,6]],[[3,6],[0,6]]],
+  D: [[[0,0],[0,3]],[[0,3],[0,6]],[[0,0],[2,0]],[[2,0],[3,1.2]],[[3,1.2],[3,4.8]],[[3,4.8],[2,6]],[[2,6],[0,6]]],
+  T: [[[0,0],[3,0]],[[1.5,0],[1.5,3]],[[1.5,3],[1.5,6]]],
+  R: [[[0,6],[0,3]],[[0,3],[0,0]],[[0,0],[3,0]],[[3,0],[3,3]],[[3,3],[0,3]],[[1.3,3],[3,6]]],
+  H: [[[0,0],[0,3]],[[0,3],[0,6]],[[3,0],[3,3]],[[3,3],[3,6]],[[0,3],[3,3]]],
+  B: [[[0,0],[0,3]],[[0,3],[0,6]],[[0,0],[2.3,0]],[[2.3,0],[3,.9]],[[3,.9],[3,2.2]],[[3,2.2],[2.3,3]],[[0,3],[2.3,3]],[[2.3,3],[3,3.9]],[[3,3.9],[3,5.1]],[[3,5.1],[2.3,6]],[[2.3,6],[0,6]]],
+  U: [[[0,0],[0,3]],[[0,3],[0,6]],[[0,6],[3,6]],[[3,6],[3,3]],[[3,3],[3,0]]],
+};
+function word(x, str, cx, cy, u) {
+  const adv = 4.3 * u, w = str.length * adv - 1.3 * u;
+  let ox = cx - w / 2;
+  x.beginPath();
+  for (const ch of str) {
+    for (const [a, b] of FONT[ch] || []) {
+      const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, gap = Math.min(.28, L * .2);
+      x.moveTo(ox + (a[0] + dx / L * gap) * u, cy + (a[1] + dy / L * gap - 3) * u);
+      x.lineTo(ox + (b[0] - dx / L * gap) * u, cy + (b[1] - dy / L * gap - 3) * u);
+    }
+    ox += adv;
+  }
+  x.stroke();
+}
+
+// ---------- helpers ----------
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ss = (a, b, t) => { const k = clamp((t - a) / (b - a)); return k * k * (3 - 2 * k); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const intensity = T => T < AT.klaxon ? 0 : T >= AT.climax ? 1 : ss(AT.klaxon, AT.climax, T);
+// switch-on envelope: flash, then settle with flicker
+const act = (T, at) => T < at ? 0 : (T - at < .12 ? 1.4 : .75 + .25 * (Math.random() < .08 ? .2 : 1));
+function radial(x, cx, cy, r, stops) {
+  const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+  stops.forEach(([o, c]) => g.addColorStop(o, c));
+  x.fillStyle = g; x.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+}
+const rgba = (r, g, b, a) => `rgba(${r},${g},${b},${clamp(a)})`;
+
+// ---------- screen ----------
+function screen(T, I) {
+  const [sx, sy, sw, sh] = G.glass, x = xb;
+  x.save(); x.beginPath(); x.roundRect ? x.roundRect(sx, sy, sw, sh, 26) : x.rect(sx, sy, sw, sh); x.clip();
+  if (T < AT.glyphs) {                       // DON'T PANIC glitches out
+    const k = ss(AT.glitch, AT.glyphs, T);
+    for (let i = 0; i < 2 + k * 14; i++) {
+      if (Math.random() > .25 + k * .6) continue;
+      const y = sy + Math.random() * sh, h = 6 + Math.random() * 40 * (.3 + k), off = (Math.random() - .5) * 120 * k;
+      if (img.complete) x.drawImage(img, sx, y, sw, h, sx + off, y, sw, h);
+    }
+    if (Math.random() < k * .5) { x.fillStyle = rgba(4, 10, 6, .6 + .4 * k); x.fillRect(sx, sy, sw, sh); }
+    x.restore(); return;
+  }
+  // dark phosphor glass
+  x.fillStyle = '#060d08'; x.fillRect(sx, sy, sw, sh);
+  radial(x, sx + sw / 2, sy + sh / 2, sw * .7, [[0, 'rgba(20,45,25,.6)'], [1, 'rgba(0,0,0,0)']]);
+  const climax = T >= AT.climax, hue = lerp(125, 0, ss(AT.rings, AT.climax, T));
+  const col = a => `hsla(${hue},100%,${lerp(55, 58, I)}%,${a})`;
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  const cx = sx + sw / 2, cy = sy + sh / 2;
+  // layer 1: glyph grid, mutating faster with intensity
+  const gridA = climax ? .18 : 1 - .65 * ss(AT.rings, AT.rings + 3, T);
+  const cols = 15, rows = 6, cw = sw / cols, ch = sh / rows, scroll = (T * (8 + 40 * I)) % ch;
+  const rate = lerp(2, 20, I);
+  for (let r = -1; r < rows + 1; r++) for (let c = 0; c < cols; c++) {
+    const id = (r + Math.floor(T * (8 + 40 * I) / ch)) * 31 + c;
+    const k = Math.floor(id * 7.3 + Math.floor(T * rate + (id % 5) * .21) * 13) & 63;
+    const hot = ((Math.floor(T * 6) + c * 3 + r * 5) % 17) === 0;
+    for (const [w, a] of [[9, .12], [3, hot ? 1 : .75]]) {
+      x.lineWidth = w; x.strokeStyle = col(a * gridA);
+      glyph(x, k, sx + (c + .5) * cw, sy + (r + .5) * ch - scroll, Math.min(cw, ch) * .62);
+    }
+  }
+  // layer 2: rotating rings of glyphs around a pulsing eye
+  const ringA = ss(AT.rings, AT.rings + 2.5, T) * (climax ? .45 : 1);
+  if (ringA > 0) {
+    x.fillStyle = rgba(0, 0, 0, .55 * ringA); x.fillRect(sx, sy, sw, sh);
+    for (let ring = 0; ring < 5; ring++) {
+      const R = 46 + ring * 52, n = 8 + ring * 6, dir = ring % 2 ? -1 : 1;
+      const spin = dir * T * (.25 + 1.6 * I) * (1 + ring * .25);
+      x.lineWidth = 2; x.strokeStyle = col(.35 * ringA);
+      x.beginPath(); x.arc(cx, cy, R + 20, 0, 7); x.stroke();
+      for (let i = 0; i < n; i++) {
+        const a = spin + i / n * Math.PI * 2, gx = cx + Math.cos(a) * R, gy = cy + Math.sin(a) * R;
+        const k = (i * 11 + ring * 5 + Math.floor(T * (3 + 12 * I) + i)) & 63;
+        x.save(); x.translate(gx, gy); x.rotate(a + Math.PI / 2);
+        for (const [w, al] of [[8, .15], [2.6, .9]]) { x.lineWidth = w; x.strokeStyle = col(al * ringA); glyph(x, k, 0, 0, 30); }
+        x.restore();
+      }
+    }
+    // spokes + eye
+    x.lineWidth = 1.5; x.strokeStyle = col(.3 * ringA); x.beginPath();
+    for (let i = 0; i < 24; i++) { const a = -T * .7 + i / 24 * Math.PI * 2; x.moveTo(cx + Math.cos(a) * 30, cy + Math.sin(a) * 30); x.lineTo(cx + Math.cos(a) * 520, cy + Math.sin(a) * 520); }
+    x.stroke();
+    const p = .5 + .5 * Math.sin(T * (4 + 14 * I));
+    radial(x, cx, cy, 44, [[0, col(.95 * ringA)], [.35 + .3 * p, col(.5 * ringA)], [1, col(0)]]);
+  }
+  // layer 3: PANIC NOW!!!
+  if (climax) {
+    const beat = Math.floor((T - AT.climax) * 4), flip = beat % 2;
+    if (flip) { x.fillStyle = 'rgba(255,30,10,.85)'; x.fillRect(sx, sy, sw, sh); }
+    const u = 27, fg = flip ? 'rgba(10,0,0,.95)' : 'rgba(255,40,20,1)', halo = flip ? 'rgba(0,0,0,.35)' : 'rgba(255,60,30,.25)';
+    const jx = (Math.random() - .5) * 10, jy = (Math.random() - .5) * 6;
+    for (const [w, c] of [[u * .95, halo], [u * .5, fg]]) {
+      x.lineWidth = w; x.strokeStyle = c;
+      word(x, 'PANIC', cx + jx, cy - 104 + jy, u); word(x, 'NOW!!!', cx - jx, cy + 104 - jy, u);
+    }
+    if (Math.random() < .3) for (let i = 0; i < 4; i++) {      // tearing
+      const y = sy + Math.random() * sh, h = 4 + Math.random() * 26;
+      x.drawImage(cb, (sx) * S, y * S, sw * S, h * S, sx + (Math.random() - .5) * 60, y, sw, h);
+    }
+  }
+  // scanlines + roll bar + vignette
+  x.fillStyle = 'rgba(0,0,0,.28)';
+  for (let y = sy; y < sy + sh; y += 5) x.fillRect(sx, y, sw, 2);
+  const roll = sy + ((T * 120) % (sh + 120)) - 60;
+  const lg = x.createLinearGradient(0, roll - 60, 0, roll + 60);
+  lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(.5, 'rgba(255,255,255,.05)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = lg; x.fillRect(sx, roll - 60, sw, 120);
+  radial(x, cx, cy, sw * .62, [[.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.6)']]);
+  x.restore();
+  // light from the screen onto the bezel
+  const lum = climax ? ((Math.floor((T - AT.climax) * 4) % 2) ? .9 : .5) : .25 + .35 * I;
+  const c2 = climax ? [255, 40, 20] : T >= AT.rings ? [255, lerp(255, 60, ss(AT.rings, AT.climax, T)) | 0, 40] : [60, 255, 90];
+  radial(xg, cx, cy, sw * .75, [[.45, rgba(...c2, lum * .35)], [1, rgba(...c2, 0)]]);
+}
+
+// ---------- widgets ----------
+function widgets(T, I) {
+  const x = xb, y = xg;
+  // small display: scrolling bar graph + glyph ticker
+  let a = act(T, AT.small);
+  if (a) {
+    const [sx, sy, sw, sh] = G.small;
+    x.save(); x.beginPath(); x.rect(sx, sy, sw, sh); x.clip();
+    x.fillStyle = '#120603'; x.fillRect(sx, sy, sw, sh);
+    const n = 28, bw = sw / n;
+    for (let i = 0; i < n; i++) {
+      const v = clamp(.25 + .35 * Math.sin(T * (2 + 5 * I) + i * .7) * Math.sin(T * 1.3 + i * .23) + .45 * I + (Math.random() - .5) * .25 * I);
+      const h = v * (sh * .62);
+      x.fillStyle = v > .8 ? rgba(255, 50, 20, a) : rgba(255, 150, 30, a * .9);
+      for (let yy = sy + sh * .7; yy > sy + sh * .7 - h; yy -= 7) x.fillRect(sx + i * bw + 2, yy - 5, bw - 4, 5);
+    }
+    x.lineWidth = 2.2; x.strokeStyle = rgba(255, 170, 60, a); x.lineCap = 'round';
+    const off = (T * (60 + 260 * I)) % 34;
+    for (let i = 0; i < 18; i++) glyph(x, (i * 5 + Math.floor((T * (60 + 260 * I)) / 34)) & 63, sx + sw - i * 34 + off - 10, sy + sh * .86, 20);
+    x.fillStyle = 'rgba(0,0,0,.3)'; for (let yy = sy; yy < sy + sh; yy += 4) x.fillRect(sx, yy, sw, 1.5);
+    x.restore();
+    radial(y, sx + sw / 2, sy + sh / 2, sw * .55, [[0, rgba(255, 110, 20, .22 * a)], [1, rgba(255, 60, 0, 0)]]);
+  }
+  // gauges: red backlight + needle climbing to the red line
+  G.gauges.forEach(([cx, cy, r], i) => {
+    const at = i ? AT.g2 : AT.g1; if (T < at) return;
+    const sweep = ss(at, at + .6, T), v = clamp((i ? .15 : .25) + .7 * I + .06 * Math.sin(T * 9 + i) + (Math.random() - .5) * .08 * I);
+    const ang = lerp(-2.3, -2.3 + 4.6 * v, sweep) - Math.PI / 2;
+    radial(y, cx, cy, r * 1.05, [[0, rgba(255, 60, 30, .35 + .25 * I)], [1, rgba(255, 30, 0, 0)]]);
+    x.save(); x.translate(cx, cy); x.rotate(ang); x.lineCap = 'round';
+    x.strokeStyle = 'rgba(0,0,0,.5)'; x.lineWidth = 7; x.beginPath(); x.moveTo(3, 4 - r * -.15); x.lineTo(3, 4 - r * .82); x.stroke();
+    x.strokeStyle = '#ff3a1c'; x.lineWidth = 4; x.beginPath(); x.moveTo(0, r * .15); x.lineTo(0, -r * .82); x.stroke();
+    x.fillStyle = '#2a2420'; x.beginPath(); x.arc(0, 0, 8, 0, 7); x.fill();
+    x.restore();
+    radial(y, cx + Math.cos(ang) * r * .6, cy + Math.sin(ang) * r * .6, 24, [[0, 'rgba(255,90,50,.6)'], [1, 'rgba(255,0,0,0)']]);
+  });
+  // label strip: LED chaser
+  if (T >= AT.label) {
+    const [lx, ly, lw, lh] = G.label, n = 10, step = Math.floor(T * (6 + 20 * I));
+    for (let i = 0; i < n; i++) {
+      const lit = I > .85 ? (step % 2 === 0) : ((step + i) % 5 === 0 || (i === step % n));
+      if (!lit) continue;
+      const cx = lx + 18 + i * (lw - 36) / (n - 1);
+      radial(y, cx, ly + lh / 2, 22, [[0, 'rgba(255,240,200,.95)'], [.25, 'rgba(255,60,20,.8)'], [1, 'rgba(255,0,0,0)']]);
+    }
+  }
+  // sockets glow from inside
+  for (const [k, [cx, cy, r]] of [['hole2', G.hole2], ['plate', G.hole1]]) {
+    const at = k === 'hole2' ? AT.hole2 : AT.knob; a = act(T, at); if (!a) continue;
+    const p = .6 + .4 * Math.sin(T * (3 + 10 * I) + cx);
+    radial(y, cx, cy, r * 1.6, [[0, rgba(255, 230, 180, .9 * a * p)], [.3, rgba(255, 80, 20, .8 * a * p)], [.62, rgba(200, 20, 0, .35 * a)], [1, rgba(120, 0, 0, 0)]]);
+  }
+  // porthole: plasma swirl behind the glass
+  a = act(T, AT.port);
+  if (a) {
+    const [cx, cy, r] = G.port;
+    y.save(); y.beginPath(); y.arc(cx, cy, r, 0, 7); y.clip();
+    radial(y, cx, cy, r, [[0, rgba(255, 200, 120, .7 * a)], [.4, rgba(255, 70, 20, .55 * a)], [1, rgba(120, 0, 0, .2 * a)]]);
+    y.lineCap = 'round';
+    for (let i = 0; i < 7; i++) {
+      const sp = (i % 2 ? -1 : 1) * T * (1 + 5 * I) * (1 + i * .15);
+      y.strokeStyle = rgba(255, 140 + i * 12, 60, (.35 + .3 * I) * a); y.lineWidth = 5 + i * 1.5;
+      y.beginPath(); y.arc(cx, cy, r * (.25 + i * .1), sp, sp + 1.2 + I * 1.5); y.stroke();
+    }
+    y.restore();
+    radial(y, cx, cy, r * 2, [[.45, rgba(255, 60, 20, .2 * a * (.7 + .3 * Math.sin(T * 7)))], [1, rgba(255, 0, 0, 0)]]);
+  }
+  // bolt panel: each bolt becomes an LED, chase then strobe
+  if (T >= AT.bolts) {
+    const n = G.bolts.length, on = Math.floor((T - AT.bolts) * (5 + 18 * I));
+    G.bolts.forEach(([cx, cy], i) => {
+      const lit = T - AT.bolts < 1 ? i <= on : I > .8 ? ((on + (i % 2)) % 2 === 0) : ((on + i * 4) % n < 3 + 4 * I);
+      if (!lit) return;
+      const green = (i === 4 && I < .7);
+      radial(y, cx, cy, 34, [[0, green ? 'rgba(220,255,220,1)' : 'rgba(255,235,200,1)'], [.25, green ? 'rgba(40,255,80,.8)' : 'rgba(255,50,15,.85)'], [1, 'rgba(255,0,0,0)']]);
+    });
+  }
+  // knob turns on its own
+  if (T >= AT.knob && img.complete) {
+    const [cx, cy, r] = G.knob, ang = Math.pow(T - AT.knob, 1.6) * (.6 + 2.5 * I) + (Math.random() - .5) * .05 * I;
+    x.save(); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.clip();
+    x.translate(cx, cy); x.rotate(ang); x.drawImage(img, cx - r, cy - r, 2 * r, 2 * r, -r, -r, 2 * r, 2 * r);
+    x.restore();
+  }
+  // 42=? plate: failing backlight
+  if (T >= AT.plate) {
+    const [px, py, pw, ph] = G.plate, f = Math.random() < .25 + .4 * I ? 1 : .25;
+    const g = y.createLinearGradient(px, py, px + pw, py);
+    g.addColorStop(0, rgba(255, 40, 10, .32 * f)); g.addColorStop(.5, rgba(255, 90, 20, .18 * f)); g.addColorStop(1, rgba(255, 40, 10, .3 * f));
+    y.fillStyle = g; y.fillRect(px, py, pw, ph);
+  }
+}
+
+// ---------- room light ----------
+function ambience(T, I) {
+  if (T < AT.klaxon) return;
+  const climax = T >= AT.climax;
+  // rotating beacon sweep from above the panel
+  const a = T * (1.5 + 4 * I), bx = 645 + Math.cos(a) * 900, by = -200 + Math.abs(Math.sin(a)) * 900;
+  radial(xg, bx, by, 1100, [[0, rgba(255, 30, 10, .25 * I)], [1, rgba(255, 0, 0, 0)]]);
+  xg.fillStyle = rgba(255, 20, 0, (.05 + .12 * I) * (.5 + .5 * Math.sin(T * (3 + 9 * I))));
+  xg.fillRect(0, 0, 1290, 2796);
+  if (climax) {
+    const beat = (T - AT.climax) * 4;
+    if (beat % 1 < .15) { xg.fillStyle = 'rgba(255,240,230,.22)'; xg.fillRect(0, 0, 1290, 2796); }
+    radial(xb, 645, 1398, 1700, [[.45, 'rgba(0,0,0,0)'], [1, `rgba(0,0,0,${.35 + .25 * (beat % 1)})`]]);
+  }
+}
+
+// ---------- frame loop ----------
+// ---------- porthole: "Please do not press that button!!" ----------
+const NAG = 4.8;   // seconds: 3.4 flashing, then fade back
+let nagT0 = 0;
+function nag(n) {
+  const a = n < 3.4 ? 1 : clamp(1 - (n - 3.4) / 1.4);
+  const blink = n < .25 ? (Math.random() < .5 ? 1 : .1) : n < 3.4 ? (Math.floor((n - .25) * 3.2) % 2 ? .12 : 1) : 1;
+  const [sx, sy, sw, sh] = G.glass, cx = sx + sw / 2, cy = sy + sh / 2, x = xb;
+  x.save(); x.beginPath(); x.roundRect ? x.roundRect(sx, sy, sw, sh, 26) : x.rect(sx, sy, sw, sh); x.clip();
+  x.globalAlpha = a;
+  x.fillStyle = '#060d08'; x.fillRect(sx, sy, sw, sh);
+  radial(x, cx, cy, sw * .7, [[0, 'rgba(20,45,25,.6)'], [1, 'rgba(0,0,0,0)']]);
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  const u = 15.5, lines = ['PLEASE DO NOT', 'PRESS THAT', 'BUTTON!!'];
+  for (const [w, c] of [[u * .95, 'rgba(60,255,90,.18)'], [u * .58, 'rgba(90,255,110,1)']]) {
+    x.lineWidth = w; x.strokeStyle = c; x.globalAlpha = a * blink;
+    lines.forEach((ln, i) => word(x, ln, cx, cy + (i - 1) * 128, u));
+  }
+  x.globalAlpha = a;
+  x.fillStyle = 'rgba(0,0,0,.28)'; for (let y = sy; y < sy + sh; y += 5) x.fillRect(sx, y, sw, 2);
+  radial(x, cx, cy, sw * .62, [[.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.6)']]);
+  x.restore();
+  radial(xg, cx, cy, sw * .75, [[.45, rgba(60, 255, 90, .22 * a * blink)], [1, rgba(60, 255, 90, 0)]]);
+  // the porthole itself lights up and flashes in time
+  const [pcx, pcy, r] = G.port, pa = a * (n < .15 ? 1.3 : blink);
+  xg.save(); xg.beginPath(); xg.arc(pcx, pcy, r, 0, 7); xg.clip();
+  radial(xg, pcx, pcy, r, [[0, rgba(255, 255, 235, .95 * pa)], [.35, rgba(255, 190, 80, .8 * pa)], [1, rgba(255, 80, 20, .35 * pa)]]);
+  xg.restore();
+  radial(xg, pcx, pcy, r * 2.3, [[.4, rgba(255, 150, 60, .35 * pa)], [1, rgba(255, 80, 0, 0)]]);
+}
+function clearAll() { for (const x of [xb, xg]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cb.width, cb.height); } }
+function frame(now) {
+  const T = (now - t0) / 1000, I = intensity(T);
+  for (const x of [xb, xg]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cb.width, cb.height); x.setTransform(S, 0, 0, S, 0, 0); }
+  if (!on) {
+    const n = (now - nagT0) / 1000;
+    if (nagT0 && n < NAG) { nag(n); raf = requestAnimationFrame(frame); } else { nagT0 = 0; clearAll(); }
+    return;
+  }
+  if (T >= AT.glitch) screen(T, I);
+  widgets(T, I);
+  ambience(T, I);
+  if (!reduce) {
+    const amp = T < AT.klaxon ? 0 : (T >= AT.climax ? 5 : 3.5 * I * I);
+    dev.style.translate = `${(Math.random() - .5) * amp}px ${(Math.random() - .5) * amp}px`;
+  }
+  dev.style.setProperty('--beat', T >= AT.climax ? '.25s' : `${lerp(1.2, .45, I)}s`);
+  sound(T, I);
+  if (on) raf = requestAnimationFrame(frame);
+}
+
+// ---------- audio ----------
+let unlocked = false, paused = false, pauseAt = 0;
+let ctx = null, master = null, hum = null, bus = null, NB = null, loops = {}, sched = {};
+function audio() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    ctx = new AC();
+    master = ctx.createGain(); master.gain.value = .85;
+    const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
+    NB = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = NB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ctx.state === 'suspended' && !paused) ctx.resume();
+  if (!unlocked) {
+    unlocked = true;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    const el = document.createElement('audio');
+    el.src = '__SILENT__'; el.loop = true; el.setAttribute('playsinline', ''); el.volume = 0.01;
+    el.play().catch(() => {});
+  }
+  return ctx;
+}
+function noise(loop = false) { const s = ctx.createBufferSource(); s.buffer = NB; s.loop = loop; return s; }
+function env(g, t, a, peak, dec) { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + dec); }
+function tone(out, t, type, f0, f1, dur, vol, lp = 4000) {
+  const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  f.type = 'lowpass'; f.frequency.value = lp; o.connect(f); f.connect(g); g.connect(out);
+  env(g, t, Math.min(.01, dur / 4), vol, dur); o.start(t); o.stop(t + dur + .05);
+}
+function clunk(t, low = 1) {
+  const n = noise(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  f.type = 'lowpass'; f.frequency.value = 900 * low; n.connect(f); f.connect(g); g.connect(master); env(g, t, .003, .9, .11); n.start(t); n.stop(t + .15);
+  tone(master, t, 'sine', 110 * low, 45, .16, .8, 400);
+}
+function click(t, hz = 3200, vol = .5, out = master) {
+  const n = noise(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = 3; n.connect(f); f.connect(g); g.connect(out); env(g, t, .001, vol, .025); n.start(t); n.stop(t + .03);
+}
+function powerUp(t) {
+  const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), g2 = ctx.createGain();
+  o.type = 'sawtooth'; o2.type = 'square'; g2.gain.value = .25;
+  o.frequency.setValueAtTime(30, t); o.frequency.exponentialRampToValueAtTime(100, t + .9);
+  o2.frequency.setValueAtTime(60, t); o2.frequency.exponentialRampToValueAtTime(200, t + .9);
+  f.type = 'lowpass'; f.frequency.setValueAtTime(200, t); f.frequency.exponentialRampToValueAtTime(900, t + .9);
+  o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(master);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.22, t + .6); g.gain.exponentialRampToValueAtTime(.08, t + 1.4);
+  o.start(t); o2.start(t); hum = { o, o2, f, g };
+}
+function powerDown(t) {
+  if (!hum) return; const { o, o2, f, g } = hum; hum = null;
+  for (const p of [o.frequency, o2.frequency, f.frequency, g.gain]) { p.cancelScheduledValues(t); p.setValueAtTime(Math.max(p.value, .0002), t); }
+  o.frequency.exponentialRampToValueAtTime(25, t + .8); o2.frequency.exponentialRampToValueAtTime(50, t + .8);
+  f.frequency.exponentialRampToValueAtTime(120, t + .8); g.gain.exponentialRampToValueAtTime(.0001, t + .9);
+  o.stop(t + 1); o2.stop(t + 1);
+}
+function startSeq() {
+  bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master);
+  loops = {}; sched = { warn: 0, k: AT.klaxon, chat: AT.glyphs, beat: AT.climax, events: Object.entries(AT).map(([k, v]) => [k, v]).sort((a, b) => a[1] - b[1]) };
+}
+function stopSeq(t) {
+  if (!bus) return;
+  const b = bus; bus = null;
+  b.gain.setValueAtTime(b.gain.value, t); b.gain.linearRampToValueAtTime(0, t + .12);
+  for (const n of Object.values(loops)) try { n.stop(t + .15); } catch (e) {}
+  loops = {}; setTimeout(() => b.disconnect(), 400);
+}
+const ACT = { small: 1200, g1: 700, g2: 760, label: 1500, hole2: 520, port: 380, bolts: 1800, knob: 300, plate: 900 };
+function sound(T, I) {
+  if (!ctx || !bus) return;
+  const now = ctx.currentTime, ahead = .12, base = now - T;   // base = audio time of latch
+  // early warning pulse before the klaxon takes over
+  while (sched.warn < AT.klaxon && base + sched.warn < now + ahead) {
+    if (sched.warn >= 1) { const t = base + sched.warn; tone(bus, t, 'square', 220, 220, .2, .14, 1400); tone(bus, t + .22, 'square', 185, 185, .2, .14, 1400); }
+    sched.warn += 1.2;
+  }
+  // one-shot activations
+  while (sched.events.length && base + sched.events[0][1] < now + ahead) {
+    const [k, at] = sched.events.shift(), t = Math.max(now, base + at);
+    if (k === 'glitch') { const n = noise(), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'highpass'; f.frequency.value = 1200; n.connect(f); f.connect(g); g.connect(bus); env(g, t, .01, .12, 1.4); n.start(t); n.stop(t + 1.5); }
+    if (ACT[k]) { click(t, 2600, .45, bus); tone(bus, t + .02, 'sine', ACT[k], ACT[k] * 1.5, .18, .22); tone(bus, t + .1, 'triangle', ACT[k] * 1.5, ACT[k] * 1.5, .25, .1); }
+    if (k === 'g1' || k === 'g2') tone(bus, t, 'sawtooth', 300, 900, .6, .08, 2000);
+    if (k === 'knob') { const n = noise(true), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.frequency.value = 180; f.Q.value = 6; n.connect(f); f.connect(g); g.connect(bus); g.gain.value = .0001; g.gain.exponentialRampToValueAtTime(.25, t + .8); n.start(t); loops.grind = n; }
+    if (k === 'klaxon') { const n = noise(true), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 70; n.connect(f); f.connect(g); g.connect(bus); g.gain.value = 0; n.start(t); loops.rumble = n; loops.rumbleG = g; }
+    if (k === 'siren') {
+      const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+      o.type = 'triangle'; o.frequency.value = 650; lfo.frequency.value = .6; lg.gain.value = 260; f.type = 'lowpass'; f.frequency.value = 2500;
+      lfo.connect(lg); lg.connect(o.frequency); o.connect(f); f.connect(g); g.connect(bus);
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.1, t + 2);
+      o.start(t); lfo.start(t); loops.siren = o; loops.lfo = lfo; loops.sirenLfo = lfo.frequency; loops.sirenG = g;
+    }
+    if (k === 'climax') { tone(bus, t, 'sawtooth', 60, 30, 1.2, .5, 300); const n = noise(), g = ctx.createGain(); n.connect(g); g.connect(bus); env(g, t, .005, .35, .6); n.start(t); n.stop(t + .7); }
+  }
+  // continuous parameters follow intensity
+  if (loops.rumbleG) loops.rumbleG.gain.setTargetAtTime(.08 + .5 * I, now, .3);
+  if (loops.sirenLfo) { loops.sirenLfo.setTargetAtTime(lerp(.6, 3.5, I), now, .3); loops.siren.frequency.setTargetAtTime(lerp(650, 1000, I), now, .3); }
+  // klaxon: two-tone, faster and higher as intensity rises
+  while (T >= AT.klaxon && base + sched.k < now + ahead) {
+    const Ik = intensity(sched.k), per = lerp(1.5, .38, Ik), hi = lerp(470, 820, Ik), t = base + sched.k;
+    tone(bus, t, 'sawtooth', hi, hi, per * .45, .16 + .08 * Ik, 1800 + 1200 * Ik);
+    tone(bus, t + per * .5, 'sawtooth', hi * .75, hi * .75, per * .45, .16 + .08 * Ik, 1800 + 1200 * Ik);
+    sched.k += per;
+  }
+  // glyph chatter
+  while (T >= AT.glyphs && base + sched.chat < now + ahead) {
+    const Ic = intensity(sched.chat);
+    tone(bus, base + sched.chat, 'square', 900 + Math.random() * 2400, 900 + Math.random() * 2400, .03, .035 + .03 * Ic, 6000);
+    sched.chat += lerp(.22, .035, Ic) * (.5 + Math.random());
+  }
+  // climax: triple stab on every beat
+  while (T >= AT.climax && base + sched.beat < now + ahead) {
+    const t = base + sched.beat;
+    [0, .08, .16].forEach(d => tone(bus, t + d, 'square', 1320, 1320, .06, .14, 5000));
+    sched.beat += .5;
+  }
+}
+
+// ---------- button ----------
+function engage() {
+  on = true; nagT0 = 0; t0 = performance.now(); dev.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
+  dev.classList.remove('jolt'); void dev.offsetWidth; dev.classList.add('jolt');
+  if (ctx) { const t = ctx.currentTime; click(t + .02); click(t + .09, 2400, .35); powerUp(t + .1); startSeq(); }
+  setTimeout(() => on && dev.classList.add('armed'), 900);
+  if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+}
+function abort() {
+  on = false; paused = false; pausedEl.hidden = true; cancelAnimationFrame(raf);
+  dev.classList.remove('on', 'armed'); btn.setAttribute('aria-pressed', 'false');
+  dev.style.translate = ''; dev.style.removeProperty('--beat');
+  for (const x of [xb, xg]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cb.width, cb.height); }
+  if (ctx) { const t = ctx.currentTime; stopSeq(t); click(t, 2000, .4); powerDown(t + .02); }
+}
+function press(e) { e.preventDefault(); btn.classList.add('down'); if (audio()) clunk(ctx.currentTime, on ? .8 : 1); if (navigator.vibrate) navigator.vibrate(18); }
+function release() {
+  if (!btn.classList.contains('down')) return;
+  btn.classList.remove('down'); hint.classList.add('gone');
+  on ? abort() : engage();
+}
+btn.addEventListener('pointerdown', press);
+btn.addEventListener('pointerup', release);
+btn.addEventListener('pointerleave', () => btn.classList.remove('down'));
+btn.addEventListener('pointercancel', () => btn.classList.remove('down'));
+btn.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) press(e); });
+btn.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') release(); });
+btn.addEventListener('click', e => e.preventDefault());
+const port = document.getElementById('port');
+port.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (on) return;                       // ignored while the alarm sequence runs
+  if (audio()) {
+    const t = ctx.currentTime;
+    click(t, 1800, .4); tone(master, t + .01, 'sine', 300, 180, .12, .5, 900);
+    tone(master, t + .12, 'square', 880, 880, .16, .13, 2200); tone(master, t + .32, 'square', 587, 587, .3, .13, 2200);
+  }
+  if (navigator.vibrate) navigator.vibrate(15);
+  const fresh = !nagT0; nagT0 = performance.now();
+  if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
+});
+port.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') port.dispatchEvent(new PointerEvent('pointerdown')); });
+const pausedEl = document.getElementById('paused');
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    nagT0 = 0;
+    if (on && !paused) { paused = true; pauseAt = performance.now(); cancelAnimationFrame(raf); dev.style.translate = ''; }
+    if (ctx) ctx.suspend();
+  } else if (paused) pausedEl.hidden = false;
+  else if (ctx && !on) ctx.resume();
+});
+pausedEl.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  pausedEl.hidden = true; paused = false;
+  t0 += performance.now() - pauseAt;
+  if (ctx) ctx.resume();
+  if (on) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
+});
+// test hook for local previews only: ?t=12 starts the sequence 12 s in
+const skip = +new URLSearchParams(location.search).get('t');
+if (skip) { fit(); engage(); t0 -= skip * 1000; hint.classList.add('gone'); }
+}
+</script>
+</body></html>
