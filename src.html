@@ -1022,7 +1022,7 @@ function q42(n) {
         const k = n - Q.mice, fl = k < .6 && Math.floor(k * 8) % 2, pop = 1 + .12 * Math.exp(-k * 7);
         x.save(); x.translate(sw / 2, 340); x.scale(pop, pop); x.textAlign = 'center'; x.font = mono(78);
         x.shadowColor = 'rgba(255,200,80,.8)'; x.shadowBlur = 20; x.fillStyle = fl ? '#fff6dc' : '#ffcc33';
-        x.fillText('CHECK THE MICE!', 0, 0); x.restore(); x.shadowBlur = 0;
+        x.fillText('ASK THE MICE!', 0, 0); x.restore(); x.shadowBlur = 0;
         if (k > .55) { x.font = mono(24); x.fillStyle = '#b89a3a'; x.textAlign = 'left'; x.fillText('> opening inspection hatch' + '.'.repeat(Math.floor(n * 3) % 4), 30, sh - 26); }
       }
     } else {
@@ -1096,7 +1096,7 @@ function q42Audio() {
   [0, .14, .28].forEach((k, i) => tone(b, t + Q.debug + k, 'sine', 500 + i * 160, 520 + i * 160, .1, .14, 4000));
   for (const d of [.3, .62, .95]) tone(b, t + Q.debug + d, 'square', 2200, 2200, .03, .03, 6000);   // debug lines printing
   for (let k = 1.05; k < Q.mice - Q.debug; k += .09) click(t + Q.debug + k, 2500 + Math.random() * 2000, .08, b);   // thinking
-  [[0, 784], [.12, 1175]].forEach(([d, f]) => tone(b, t + Q.mice + d, 'triangle', f, f, .35, .18, 6000));   // eureka: CHECK THE MICE!
+  [[0, 784], [.12, 1175]].forEach(([d, f]) => tone(b, t + Q.mice + d, 'triangle', f, f, .35, .18, 6000));   // eureka: ASK THE MICE!
   // hatch slides open: servo whine and a latch clunk
   tone(b, t + Q.open, 'sawtooth', 180, 420, Q.opened - Q.open, .07, 1200);
   clunk(t + Q.opened, 1, b);
