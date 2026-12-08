@@ -425,7 +425,11 @@ const SCAN_LINES = (() => {
     'tea dependency ..... HIGH', 'improbability 1:2^276709', '> load guide/earth',
     'entry rev. 2 loaded', 'verdict ready'];
   let t = SCAN.log;
-  return L.map((text, i) => { const at = t; t += lerp(.36, .12, i / L.length); return { at, text }; });
+  const out = L.map((text, i) => { const at = t; t += lerp(.3, .12, i / L.length); return { at, text }; });
+  SCAN.logEnd = out[out.length - 1].at + .12;          // last line fully typed
+  SCAN.done = SCAN.logEnd + .85;                       // short pause before the verdict
+  SCAN.end = SCAN.done + 4.8;
+  return out;
 })();
 function scan(n) {
   const fade = n < SCAN.end - 1.2 ? 1 : clamp((SCAN.end - n) / 1.2);
@@ -461,7 +465,7 @@ function scan(n) {
       x.fillText(l.text.slice(0, chars) + (last && Math.floor(n * 8) % 2 ? '█' : ''), sx + pad, sy + pad + 18 + (i + 1) * lh);
     });
     // progress bar
-    const p = clamp((n - SCAN.log) / (SCAN.done - SCAN.log)), bw = sw - 2 * pad, by = sy + sh - pad - 18;
+    const p = clamp((n - SCAN.log) / (SCAN.logEnd - SCAN.log)), bw = sw - 2 * pad, by = sy + sh - pad - 18;
     x.strokeStyle = '#2fb7a0'; x.lineWidth = 2; x.strokeRect(sx + pad, by, bw, 16);
     x.fillStyle = '#5fffd0'; x.fillRect(sx + pad + 3, by + 3, (bw - 6) * p, 10);
     x.font = stm(22); x.textAlign = 'right'; x.fillStyle = '#9fffe0'; x.fillText(Math.floor(p * 100) + '%', sx + sw - pad, by - 6);
@@ -472,11 +476,16 @@ function scan(n) {
     x.fillStyle = g; x.fillRect(sx, ly - 40, sw, 44);
   } else {                                                 // friendly verdict
     const k = n - SCAN.done, pop = 1 + .12 * Math.exp(-k * 6) * Math.cos(k * 18);
-    x.save(); x.translate(cx, cy + 8); x.scale(pop, pop); x.textAlign = 'center';
+    // two soft glow pulses after it appears, then a gentle steady glow
+    const pulse = k > .15 && k < 2.05 ? .5 - .5 * Math.cos((k - .15) / .95 * Math.PI * 2) : 0;
+    const sc = pop * (1 + .035 * pulse);
+    x.save(); x.translate(cx, cy + 8); x.scale(sc, sc); x.textAlign = 'center';
     x.font = `700 96px ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Nunito", system-ui, sans-serif`;
-    x.fillStyle = 'rgba(140,255,190,.25)'; for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) x.fillText('Mostly Harmless', dx, 30 + dy);
-    x.fillStyle = '#b6ffcf'; x.fillText('Mostly Harmless', 0, 30);
-    x.restore();
+    x.shadowColor = `rgba(120,255,180,${.55 + .45 * pulse})`; x.shadowBlur = 12 + 32 * pulse;
+    x.fillStyle = `rgba(140,255,190,${.25 + .35 * pulse})`; for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) x.fillText('Mostly Harmless', dx, 30 + dy);
+    x.fillStyle = pulse > .5 ? '#e4fff0' : '#b6ffcf'; x.fillText('Mostly Harmless', 0, 30);
+    x.shadowBlur = 0; x.restore();
+    radial(y, cx, cy, sw * .7, [[.2, rgba(120, 255, 170, .12 * pulse * fade)], [1, 'rgba(0,0,0,0)']]);
     if (k < .25) { x.fillStyle = `rgba(200,255,230,${.6 * (1 - k / .25)})`; x.fillRect(sx, sy, sw, sh); }
   }
   x.fillStyle = 'rgba(0,0,0,.25)'; for (let yy = sy; yy < sy + sh; yy += 5) x.fillRect(sx, yy, sw, 2);
@@ -600,7 +609,7 @@ function stopScanAudio() {
   setTimeout(() => b.disconnect(), 300);
 }
 // ---------- 42=? plate: the Ultimate Question, a crash, and a grumpy mouse ----------
-const Q = { err: 4.2, debug: 5.0, open: 6.0, opened: 7.0, lamp: 6.8, stop: 8.3, turn: 8.45, step: 8.8, near: 10.4, grab: 10.75, slam: 11.25, back: 11.9, end: 13.0 };
+const Q = { err: 4.8, debug: 6.2, open: 7.2, opened: 8.2, lamp: 8.0, stop: 9.5, turn: 9.65, step: 10.0, near: 11.6, grab: 11.95, slam: 12.45, back: 13.1, end: 14.2 };
 let qT0 = 0;
 const easeIn = k => k * k * k, easeOut = k => 1 - (1 - k) ** 3, easeIO = k => k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
 const qRand = (() => { let s = 99; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -883,7 +892,7 @@ function mouseFront(x, cx, hy, s, grump, blink, arms, armTop) {
   x.restore();
 }
 function q42(n) {
-  const [sx, sy, sw, sh] = G.glass, x = xb, y = xg, mono = s => `600 ${s}px ui-monospace, Menlo, Consolas, monospace`;
+  const [sx, sy, sw, sh] = G.glass, x = xb, y = xg, mono = s => `${s}px "Share Tech Mono", ui-monospace, Menlo, monospace`;
   const fade = n < Q.back ? 1 : clamp(1 - (n - Q.back) / (Q.end - Q.back));
   if (!interior || interior.width !== sw * 2) interior = buildInterior(sw, sh);
   // ---- the hatch (screen panel) position: 0 = closed, 1 = slid fully up ----
