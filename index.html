@@ -1522,6 +1522,17 @@ function audio() {
   }
   return ctx;
 }
+// iOS only lets audio start inside a "real" gesture: touchend / pointerup / click, not touchstart or
+// pointerdown (where the buttons fire). So every lift of a finger re-checks the audio and starts it if
+// it is stuck: sounds scheduled on the press then play straight away.
+function gestureUnlock() {
+  if (paused) return;
+  const c = audio(); if (!c) return;
+  if (c.state !== 'running') c.resume().catch(() => {});
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  if (silentEl && silentEl.paused) silentEl.play().catch(() => {});
+}
+for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) document.addEventListener(ev, gestureUnlock, { capture: true, passive: true });
 // Let go of all audio when the app leaves the screen, so iOS shows no "now playing" controls on the
 // lock screen. Everything is rebuilt on the next touch.
 let silentEl = null;
@@ -1742,6 +1753,7 @@ pausedEl.addEventListener('pointerdown', e => {
   }
 });
 try { document.fonts && document.fonts.load('40px "Share Tech Mono"'); } catch (e) {}
+window.__audioState = () => ctx ? ctx.state : 'none';   // used by local tests
 // test hook for local previews only: ?t=12 starts the sequence 12 s in
 const skip = +new URLSearchParams(location.search).get('t');
 if (skip) { fit(); engage(); t0 -= skip * 1000; }
