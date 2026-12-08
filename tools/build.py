@@ -9,7 +9,7 @@ with wave.open(buf, 'wb') as w:
 silent = "data:audio/wav;base64," + base64.b64encode(buf.getvalue()).decode()
 html = (root / 'src.html').read_text()
 for k, v in {'__DEVICE__': uri('assets/device.jpg', 'image/jpeg'), '__CAP__': uri('assets/cap.png', 'image/png'),
-             '__CAPLIT__': uri('assets/cap_lit.png', 'image/png'), '__SILENT__': silent}.items():
+             '__CAPLIT__': uri('assets/cap_lit.png', 'image/png'), '__SILENT__': silent, '__FONT_STM__': uri('assets/share-tech-mono.woff2', 'font/woff2')}.items():
     assert k in html, k; html = html.replace(k, v)
 (root / 'index.html').write_text(html)
 print('index.html', len(html) // 1024, 'KB')
