@@ -1530,8 +1530,7 @@ const GUIDE = [
     'Bigger than big. Bigger than that.', 'Enormous, then vast, then colossal,', 'then whatever comes after colossal',
     'once colossal has had a lie-down.', 'Keeps going. Never phones home.', 'Visitors are advised: take a towel.'] },
   { title: 'ALCOHOL', lines: [
-    'A popular way to make a long', 'journey feel shorter, and the', 'morning after feel longer.',
-    "The galaxy's strongest cocktail", 'is best enjoyed lying down.', 'Advice: know your limits. Halve them.'] },
+    'A popular way of making boring', 'parties and people more', 'interesting\u2026', 'have fun!'] },
   { title: 'THE GUIDE', lines: [
     'The most useful book in the', 'galaxy, and sometimes accurate.', 'Cheaper than its rivals, and',
     'it has two important words', 'printed on the cover, big', 'and friendly: DON\'T PANIC.'] }];
@@ -1571,7 +1570,7 @@ function guide(n) {
   P.lines.forEach((L, i) => {
     if (n < L.start) return;
     const t = typed(L), py = sy + 168 + i * 47;
-    x.fillStyle = /MOSTLY HARMLESS|DON'T PANIC/.test(L.text) && n > L.end ? '#ffffff' : '#a9f5bd'; x.fillText(t, L0, py);
+    x.fillStyle = /MOSTLY HARMLESS|DON'T PANIC|have fun!/.test(L.text) && n > L.end ? '#ffffff' : '#a9f5bd'; x.fillText(t, L0, py);
     cur = { x: L0 + x.measureText(t).width, y: py, s: 38, L };
   });
   if (cur && n < P.blackAt) {
