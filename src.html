@@ -409,14 +409,14 @@ function ambience(T, I) {
 
 // ---------- frame loop ----------
 // ---------- porthole: "Please do not press that button!!" ----------
-const NAG = 4.8;   // seconds: 3.4 flashing, then fade back
+const NAG_BLACK = 3.4, ANGRY_BLACK = 4.0;   // when each message fades to black
+const nagEnd = () => endAt(nagMode === 'angry' ? ANGRY_BLACK : NAG_BLACK);
 let nagT0 = 0;
 function nag(n) {
-  const a = n < 3.4 ? 1 : clamp(1 - (n - 3.4) / 1.4);
+  const a = n < NAG_BLACK ? 1 : clamp(1 - (n - NAG_BLACK) / .5);
   const blink = n < .25 ? (Math.random() < .5 ? 1 : .1) : n < 3.4 ? (Math.floor((n - .25) * 3.2) % 2 ? .12 : 1) : 1;
   const [sx, sy, sw, sh] = G.glass, cx = sx + sw / 2, cy = sy + sh / 2, x = xb;
   x.save(); x.beginPath(); x.roundRect ? x.roundRect(sx, sy, sw, sh, 26) : x.rect(sx, sy, sw, sh); x.clip();
-  x.globalAlpha = a;
   x.fillStyle = '#060d08'; x.fillRect(sx, sy, sw, sh);
   radial(x, cx, cy, sw * .7, [[0, 'rgba(20,45,25,.6)'], [1, 'rgba(0,0,0,0)']]);
   x.lineCap = 'round'; x.lineJoin = 'round';
@@ -425,10 +425,11 @@ function nag(n) {
     x.lineWidth = w; x.strokeStyle = c; x.globalAlpha = a * blink;
     lines.forEach((ln, i) => word(x, ln, cx, cy + (i - 1) * 128, u));
   }
-  x.globalAlpha = a;
+  x.globalAlpha = 1;
   x.fillStyle = 'rgba(0,0,0,.28)'; for (let y = sy; y < sy + sh; y += 5) x.fillRect(sx, y, sw, 2);
   radial(x, cx, cy, sw * .62, [[.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.6)']]);
   x.restore();
+  endScreen(n, NAG_BLACK);
   radial(xg, cx, cy, sw * .75, [[.45, rgba(60, 255, 90, .22 * a * blink)], [1, rgba(60, 255, 90, 0)]]);
   // the porthole itself lights up and flashes in time
   const [pcx, pcy, r] = G.port, pa = a * (n < .15 ? 1.3 : blink);
@@ -458,6 +459,18 @@ const SCAN_LINES = (() => {
   SCAN.end = SCAN.back + 1.2;
   return out;
 })();
+// Every interaction ends the same way: the screen goes to black, then DON'T PANIC returns.
+// blackAt: when the fade to black starts; it takes .5 s, holds .2 s, then the return takes 1.2 s.
+const backAt = blackAt => blackAt + .7, endAt = blackAt => blackAt + 1.9;
+function endScreen(n, blackAt) {          // call with the glass clip still in place
+  if (n < blackAt) return;
+  const [sx, sy, sw, sh] = G.glass;
+  xb.save(); xb.setTransform(S, 0, 0, S, 0, 0); xb.globalAlpha = 1;
+  xb.beginPath(); xb.roundRect ? xb.roundRect(sx, sy, sw, sh, 26) : xb.rect(sx, sy, sw, sh); xb.clip();
+  xb.fillStyle = `rgba(0,0,0,${clamp((n - blackAt) / .5)})`; xb.fillRect(sx, sy, sw, sh);
+  if (n >= backAt(blackAt)) dontPanicReturn(n - backAt(blackAt));
+  xb.restore();
+}
 // DON'T PANIC coming back: drawn from the device image so it lands exactly on the real one
 function dontPanicReturn(k) {             // k = seconds since it starts
   const [sx, sy, sw, sh] = G.glass, cx = sx + sw / 2, cy = sy + sh / 2, x = xb;
@@ -650,7 +663,7 @@ function stopScanAudio() {
   setTimeout(() => b.disconnect(), 300);
 }
 // ---------- 42=? plate: the Ultimate Question, a crash, and a grumpy mouse ----------
-const Q = { err: 4.8, debug: 6.2, mice: 7.55, open: 8.6, opened: 9.6, lamp: 9.4, stop: 10.9, turn: 11.05, step: 11.4, near: 13.0, grab: 13.35, slam: 13.85, back: 14.5, end: 15.6 };   // mice: the debugger's verdict
+const Q = { err: 4.8, debug: 6.2, mice: 7.55, open: 8.6, opened: 9.6, lamp: 9.4, stop: 10.9, turn: 11.05, step: 11.4, near: 13.0, grab: 13.35, slam: 13.85, back: 14.25, end: 14.25 + 1.9 };   // back: static gives way to black   // mice: the debugger's verdict
 let qT0 = 0;
 const easeIn = k => k * k * k, easeOut = k => 1 - (1 - k) ** 3, easeIO = k => k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
 const qRand = (() => { let s = 99; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -934,7 +947,7 @@ function mouseFront(x, cx, hy, s, grump, blink, arms, armTop) {
 }
 function q42(n) {
   const [sx, sy, sw, sh] = G.glass, x = xb, y = xg, mono = s => `${s}px "Share Tech Mono", ui-monospace, Menlo, monospace`;
-  const fade = n < Q.back ? 1 : clamp(1 - (n - Q.back) / (Q.end - Q.back));
+  const fade = n < Q.back ? 1 : clamp(1 - (n - Q.back) / .5);
   if (!interior || interior.width !== sw * 2) interior = buildInterior(sw, sh);
   // ---- the hatch (screen panel) position: 0 = closed, 1 = slid fully up ----
   let open = 0;
@@ -943,7 +956,7 @@ function q42(n) {
   else if (n >= Q.grab && n < Q.slam) open = 1 - easeIn((n - Q.grab) / (Q.slam - Q.grab));
   const edge = sh * (1 - open);                                  // bottom edge of the hatch, glass-local
   x.save(); x.beginPath(); x.roundRect ? x.roundRect(sx, sy, sw, sh, 26) : x.rect(sx, sy, sw, sh); x.clip();
-  x.globalAlpha = fade; x.translate(sx, sy);
+  x.globalAlpha = 1; x.translate(sx, sy);
   // ---- inside the device ----
   if (open > 0) {
     x.drawImage(interior, 0, 0, sw, sh);
@@ -1063,6 +1076,7 @@ function q42(n) {
   // after the slam: a few flickers of static before DON'T PANIC returns
   if (n >= Q.slam && n < Q.back + .2 && Math.random() < .3) { x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(0, Math.random() * sh, sw, 30 + Math.random() * 80); }
   x.restore(); x.globalAlpha = 1;
+  endScreen(n, Q.back);
   // dust shaken loose by the slam
   if (n >= Q.slam && n < Q.slam + 1.6) {
     const k = n - Q.slam;
@@ -1142,19 +1156,18 @@ function q42Audio() {
   for (const k of [.15, .32, .55]) click(t + Q.slam + k, 1200 + k * 2000, .15, b);   // bits settling
   // static, then the screen comes back with a soft blip
   { const sz = noise(), sg = ctx.createGain(), sf = ctx.createBiquadFilter(); sf.type = 'highpass'; sf.frequency.value = 2000; sz.connect(sf); sf.connect(sg); sg.connect(b); env(sg, t + Q.slam + .1, .05, .08, .6); sz.start(t + Q.slam + .1); sz.stop(t + Q.slam + .8); }
-  tone(b, t + Q.back + .3, 'sine', 660, 990, .12, .08, 4000);
+  tone(b, t + backAt(Q.back) + .05, 'sine', 660, 990, .12, .08, 4000);   // DON'T PANIC back on
 }
 
 // third press in a row: the device loses patience
 const ANGRY = { listen: 0, disabled: 2.3, fade: 4.0 };
 let nagMode = 'normal', nagCount = 0, nagLast = 0;
 function nagAngry(n) {
-  const a = n < ANGRY.fade ? 1 : clamp(1 - (n - ANGRY.fade) / (NAG - ANGRY.fade));
+  const a = n < ANGRY_BLACK ? 1 : clamp(1 - (n - ANGRY_BLACK) / .5);
   const dis = n >= ANGRY.disabled;
   const [sx, sy, sw, sh] = G.glass, cx = sx + sw / 2, cy = sy + sh / 2, x = xb;
   const flash = dis ? (n - ANGRY.disabled < .25 ? 1 : 0) : (Math.floor(n * 5) % 2);
   x.save(); x.beginPath(); x.roundRect ? x.roundRect(sx, sy, sw, sh, 26) : x.rect(sx, sy, sw, sh); x.clip();
-  x.globalAlpha = a;
   x.fillStyle = flash ? '#5a0603' : '#140201'; x.fillRect(sx, sy, sw, sh);
   radial(x, cx, cy, sw * .7, [[0, 'rgba(160,20,10,.55)'], [1, 'rgba(0,0,0,0)']]);
   x.lineCap = 'round'; x.lineJoin = 'round';
@@ -1171,6 +1184,7 @@ function nagAngry(n) {
   x.fillStyle = 'rgba(0,0,0,.28)'; for (let y = sy; y < sy + sh; y += 5) x.fillRect(sx, y, sw, 2);
   radial(x, cx, cy, sw * .62, [[.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.6)']]);
   x.restore(); x.globalAlpha = 1;
+  endScreen(n, ANGRY_BLACK);
   // the whole panel glows an angry red, pulsing hard, then snaps to a steady glare when disabled
   const p = dis ? .8 : .5 + .5 * Math.sin(n * 14);
   radial(xg, cx, cy, sw * .8, [[.45, rgba(255, 30, 10, .35 * a * p)], [1, 'rgba(255,0,0,0)']]);
@@ -1516,7 +1530,7 @@ function frame(now) {
     else if (thumbT0 && th < TH.end) { thumb(th); raf = requestAnimationFrame(frame); }
     else if (qT0 && q < Q.end) { q42(q); raf = requestAnimationFrame(frame); }
     else if (scanT0 && m < SCAN.end) { scan(m); raf = requestAnimationFrame(frame); }
-    else if (nagT0 && n < NAG) { scanT0 = 0; nagMode === 'angry' ? nagAngry(n) : nag(n); raf = requestAnimationFrame(frame); }
+    else if (nagT0 && n < nagEnd()) { scanT0 = 0; nagMode === 'angry' ? nagAngry(n) : nag(n); raf = requestAnimationFrame(frame); }
     else { nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; dev.style.translate = ''; dev.style.filter = ''; clearAll(); }
     return;
   }
@@ -1707,7 +1721,7 @@ port.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (on) return;                       // ignored while the alarm sequence runs
   const now = performance.now();
-  if (nagT0 && nagMode === 'angry' && (now - nagT0) / 1000 < NAG) {   // it's disabled: just a dead click
+  if (nagT0 && nagMode === 'angry' && (now - nagT0) / 1000 < nagEnd()) {   // it's disabled: just a dead click
     if (audio()) click(ctx.currentTime, 600, .35);
     return;
   }
@@ -1786,6 +1800,9 @@ pausedEl.addEventListener('pointerdown', e => {
 });
 try { document.fonts && document.fonts.load('40px "Share Tech Mono"'); } catch (e) {}
 window.__audioState = () => ctx ? ctx.state : 'none';   // used by local tests
+// paint the mouse's fur and the inside of the device in the background soon after launch,
+// so the 42=? sequence never has to stop and draw them
+setTimeout(() => { try { mouseSprites(); if (!interior) interior = buildInterior(G.glass[2], G.glass[3]); } catch (e) {} }, 1500);
 // test hook for local previews only: ?t=12 starts the sequence 12 s in
 const skip = +new URLSearchParams(location.search).get('t');
 if (skip) { fit(); engage(); t0 -= skip * 1000; }
