@@ -1535,7 +1535,7 @@ const GUIDE = [
   { title: 'THE GUIDE', lines: [
     'The most useful book in the', 'galaxy, and sometimes accurate.', 'Cheaper than its rivals, and',
     'it has two important words', 'printed on the cover, big', 'and friendly: DON\'T PANIC.'] }];
-const GD = { boot: .45, cps: 30, blinks: 3, blink: .36, hold: 2.2 };   // typing speed, cursor pauses
+const GD = { boot: .45, cps: 30, blinks: 2, blink: .27, hold: 2.2 };   // pause at each line end: 2 blinks, .54 s   // typing speed, cursor pauses
 let guideT0 = 0, guidePlanNow = null, guideLastIdx = -1;
 function guidePlan() {
   let i; do { i = Math.floor(Math.random() * GUIDE.length); } while (i === guideLastIdx && GUIDE.length > 1);
