@@ -1170,7 +1170,7 @@ function angryAudio() {
   clunk(d + .02, .8, b);
 }
 // ---------- knob: Electronic Thumb (Sub-Etha Sens-O-Matic) hitches a ride ----------
-const TH = { title: .8, thumb: 2.0, log: 4.0, accept: 7.2, improb: 8.4, petunia: 9.6, pickup: 10.6, blank: 11.8 };
+const TH = { title: .8, thumb: 2.0, log: 4.0, accept: 7.2, improb: 9.2, one: 10.5, petunia: 10.6, pickup: 11.9, blank: 13.1 };   // one: odds reach 1 : 1 and hold
 TH.back = TH.blank + .85; TH.end = TH.back + 1.2;
 let thumbT0 = 0;
 const TH_LINES = [[4.0, '> scan sub-etha band'], [4.45, 'ships in range: 3'], [4.95, 'Vogon fleet .... IGNORED'],
@@ -1233,16 +1233,19 @@ function thumb(n) {
       x.fillText(l.slice(0, Math.floor(clamp((n - t) / .12) * l.length)), sx + 26, sy + 104 + i * 58);
     });
   } else if (n < TH.improb) {                             // accepted!
-    const f = Math.floor((n - TH.accept) * 6) % 2;
+    const f = Math.floor((n - TH.accept) * 3) % 2;
     if (f) { x.fillStyle = 'rgba(255,90,220,.35)'; x.fillRect(sx, sy, sw, sh); }
     glowText('RIDE ACCEPTED!', cx, cy - 6, 96, f ? (a => `rgba(255,255,255,${a})`) : mag);
     glowText('HEART OF GOLD', cx, cy + 74, 52, a => `rgba(255,215,90,${a})`);
   } else if (n < TH.pickup) {                             // Infinite Improbability Drive
-    const k = clamp((n - TH.improb) / (TH.petunia + .3 - TH.improb)), exp = Math.round(276709 * (1 - k) ** 3);
+    const k = clamp((n - TH.improb) / (TH.one - TH.improb)), exp = Math.round(276709 * (1 - k) ** 3);
     const hue = (n * 220) % 360, hc = a => `hsla(${hue},100%,72%,${a})`;
     for (let i = 0; i < 6; i++) { const yy = sy + ((n * 300 + i * 80) % sh); x.fillStyle = `hsla(${(hue + i * 60) % 360},100%,60%,.12)`; x.fillRect(sx, yy, sw, 30); }
     glowText('IMPROBABILITY', cx + Math.sin(n * 13) * 8, cy - 60, 70, hc);
-    glowText(exp > 0 ? `2^${exp} : 1` : '1 : 1', cx + Math.sin(n * 11 + 1) * 10, cy + 30, 84, a => `rgba(255,255,255,${a})`);
+    const still = n >= TH.one, sc1 = still ? 1 + .08 * Math.exp(-(n - TH.one) * 5) : 1;   // lands, gives a small bump, holds steady
+    x.save(); x.translate(cx + (still ? 0 : Math.sin(n * 11 + 1) * 10), cy + 30); x.scale(sc1, sc1);
+    glowText(exp > 0 ? `2^${exp} : 1` : '1 : 1', 0, 0, still ? 104 : 84, a => `rgba(255,255,255,${a})`);
+    x.restore();
     if (n > TH.petunia && n < TH.petunia + .9) { x.font = `italic 600 36px Georgia, "Times New Roman", serif`; x.fillStyle = 'rgba(255,220,255,.95)'; x.fillText('"Oh no, not again."', cx, cy + 112); }
   } else {                                                // pickup
     glowText('STAND BY', cx, cy - 34, 92, cyan);
@@ -1338,7 +1341,7 @@ function thumbAudio() {
   // RIDE ACCEPTED fanfare
   [392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(b, t + TH.accept + i * .09, 'triangle', f, f, .4, .16, 6000));
   // improbability drive: wobbling, pitch-bending arpeggio and a big whoosh
-  for (let k = 0; k < TH.pickup - TH.improb - .2; k += .1) { const f = 300 + Math.random() * 1400; tone(b, t + TH.improb + k, 'sine', f, f * (Math.random() < .5 ? .5 : 2), .14, .07, 6000); }
+  for (let k = 0; k < TH.one - TH.improb; k += .1) { const f = 300 + Math.random() * 1400; tone(b, t + TH.improb + k, 'sine', f, f * (Math.random() < .5 ? .5 : 2), .14, .07, 6000); }
   { const nz = noise(), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = 2;
     f.frequency.setValueAtTime(200, t + TH.improb); f.frequency.exponentialRampToValueAtTime(6000, t + TH.petunia); f.frequency.exponentialRampToValueAtTime(400, t + TH.pickup);
     nz.connect(f); f.connect(g); g.connect(b); env(g, t + TH.improb, .6, .2, TH.pickup - TH.improb - .6); nz.start(t + TH.improb); nz.stop(t + TH.pickup); }
