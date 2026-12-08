@@ -629,7 +629,7 @@ function stopScanAudio() {
   setTimeout(() => b.disconnect(), 300);
 }
 // ---------- 42=? plate: the Ultimate Question, a crash, and a grumpy mouse ----------
-const Q = { err: 4.8, debug: 6.2, open: 7.2, opened: 8.2, lamp: 8.0, stop: 9.5, turn: 9.65, step: 10.0, near: 11.6, grab: 11.95, slam: 12.45, back: 13.1, end: 14.2 };
+const Q = { err: 4.8, debug: 6.2, mice: 7.55, open: 8.6, opened: 9.6, lamp: 9.4, stop: 10.9, turn: 11.05, step: 11.4, near: 13.0, grab: 13.35, slam: 13.85, back: 14.5, end: 15.6 };   // mice: the debugger's verdict
 let qT0 = 0;
 const easeIn = k => k * k * k, easeOut = k => 1 - (1 - k) ** 3, easeIO = k => k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
 const qRand = (() => { let s = 99; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -1015,8 +1015,16 @@ function q42(n) {
       x.fillStyle = '#0d0a04'; x.fillRect(0, 0, sw, sh);
       x.textAlign = 'left'; x.font = mono(40); x.fillStyle = '#ffcc33';
       x.fillText('ENTERING DEBUG MODE' + (Math.floor(n * 4) % 2 ? '_' : ''), 30, 90);
-      x.font = mono(22); x.fillStyle = '#b89a3a';
-      ['> mount /dev/hatch ........ OK', '> open inspection_window', '> check hamster_drive'].forEach((l, i) => { if (n > Q.debug + .25 + i * .22) x.fillText(l, 30, 150 + i * 34); });
+      x.font = mono(30); x.fillStyle = '#c9a645';
+      const DBG = [[.3, '> analyse failure ........ done'], [.62, '> root cause ............. ???'], [.95, '> computing next step ...']];
+      DBG.forEach(([d, l], i) => { if (n > Q.debug + d) x.fillText(l.slice(0, Math.floor(clamp((n - Q.debug - d) / .12) * l.length)), 30, 146 + i * 42); });
+      if (n >= Q.mice) {                        // the decision, as if the debugger worked it out
+        const k = n - Q.mice, fl = k < .6 && Math.floor(k * 8) % 2, pop = 1 + .12 * Math.exp(-k * 7);
+        x.save(); x.translate(sw / 2, 340); x.scale(pop, pop); x.textAlign = 'center'; x.font = mono(78);
+        x.shadowColor = 'rgba(255,200,80,.8)'; x.shadowBlur = 20; x.fillStyle = fl ? '#fff6dc' : '#ffcc33';
+        x.fillText('CHECK THE MICE!', 0, 0); x.restore(); x.shadowBlur = 0;
+        if (k > .55) { x.font = mono(24); x.fillStyle = '#b89a3a'; x.textAlign = 'left'; x.fillText('> opening inspection hatch' + '.'.repeat(Math.floor(n * 3) % 4), 30, sh - 26); }
+      }
     } else {
       for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(200,220,200,${Math.random() * .25})`; x.fillRect(0, Math.random() * sh, sw, 1 + Math.random() * 3); }
     }
@@ -1086,6 +1094,9 @@ function q42Audio() {
   // error buzzer, then debug-mode bloops
   for (const k of [0, .45]) { tone(b, t + Q.err + k, 'square', 110, 110, .35, .22, 1600); tone(b, t + Q.err + k, 'square', 117, 117, .35, .18, 1600); }
   [0, .14, .28].forEach((k, i) => tone(b, t + Q.debug + k, 'sine', 500 + i * 160, 520 + i * 160, .1, .14, 4000));
+  for (const d of [.3, .62, .95]) tone(b, t + Q.debug + d, 'square', 2200, 2200, .03, .03, 6000);   // debug lines printing
+  for (let k = 1.05; k < Q.mice - Q.debug; k += .09) click(t + Q.debug + k, 2500 + Math.random() * 2000, .08, b);   // thinking
+  [[0, 784], [.12, 1175]].forEach(([d, f]) => tone(b, t + Q.mice + d, 'triangle', f, f, .35, .18, 6000));   // eureka: CHECK THE MICE!
   // hatch slides open: servo whine and a latch clunk
   tone(b, t + Q.open, 'sawtooth', 180, 420, Q.opened - Q.open, .07, 1200);
   clunk(t + Q.opened, 1, b);
