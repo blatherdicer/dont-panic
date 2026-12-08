@@ -1170,7 +1170,7 @@ function angryAudio() {
   clunk(d + .02, .8, b);
 }
 // ---------- knob: Electronic Thumb (Sub-Etha Sens-O-Matic) hitches a ride ----------
-const TH = { title: .8, thumb: 2.0, log: 4.0, accept: 7.2, improb: 9.2, one: 10.5, petunia: 10.6, pickup: 11.9, blank: 13.1 };   // one: odds reach 1 : 1 and hold
+const TH = { title: .8, thumb: 2.0, log: 4.0, accept: 7.2, improb: 9.2, one: 10.5, petunia: 10.6, pickup: 11.9, blank: 15.1 };   // one: odds reach 1 : 1 and hold
 TH.back = TH.blank + .85; TH.end = TH.back + 1.2;
 let thumbT0 = 0;
 const TH_LINES = [[4.0, '> scan sub-etha band'], [4.45, 'ships in range: 3'], [4.95, 'Vogon fleet .... IGNORED'],
@@ -1248,9 +1248,15 @@ function thumb(n) {
     x.restore();
     if (n > TH.petunia && n < TH.petunia + .9) { x.font = `italic 600 36px Georgia, "Times New Roman", serif`; x.fillStyle = 'rgba(255,220,255,.95)'; x.fillText('"Oh no, not again."', cx, cy + 112); }
   } else {                                                // pickup
-    glowText('STAND BY', cx, cy - 34, 92, cyan);
-    glowText('FOR PICKUP', cx, cy + 52, 80, cyan);
-    x.font = stm(30); x.fillStyle = vio(.9); x.fillText('please have your towel ready', cx, cy + 112);
+    glowText('STAND BY', cx, cy - 72, 88, cyan);
+    glowText('FOR PICKUP', cx, cy + 8, 76, cyan);
+    // the towel reminder: larger, with two soft glow pulses like Mostly Harmless
+    const k = n - TH.pickup - .45, pulse = k > 0 && k < 1.9 ? .5 - .5 * Math.cos(k / .95 * Math.PI * 2) : 0;
+    const tw = clamp((n - TH.pickup - .2) / .25);
+    x.save(); x.translate(cx, cy + 112); x.scale(1 + .045 * pulse, 1 + .045 * pulse); x.globalAlpha = tw;
+    x.font = stm(58); x.shadowColor = `rgba(220,160,255,${.55 + .45 * pulse})`; x.shadowBlur = 12 + 32 * pulse;
+    x.fillStyle = pulse > .5 ? '#fbeaff' : '#e2b8ff'; x.fillText('Have your towel ready', 0, 0);
+    x.restore(); x.shadowBlur = 0;
   }
   x.fillStyle = 'rgba(0,0,0,.25)'; for (let yy = sy; yy < sy + sh; yy += 5) x.fillRect(sx, yy, sw, 2);
   radial(x, cx, cy, sw * .62, [[.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.55)']]);
@@ -1348,6 +1354,7 @@ function thumbAudio() {
   tone(b, t + TH.petunia, 'sine', 900, 120, .5, .2, 2000);                 // a bowl of petunias, falling
   // pickup: calm confirmation
   [659.25, 880, 1318.5].forEach((f, i) => tone(b, t + TH.pickup + i * .14, 'sine', f, f, .5, .12, 6000));
+  for (const p of [.45 + .475, .45 + .475 + .95]) [1318.5, 1975.5].forEach((f, i) => tone(b, t + TH.pickup + p + i * .04, 'sine', f, f, .6, .05, 8000));   // soft shimmer on each towel pulse
 }
 function clearAll() { for (const x of [xb, xg]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cb.width, cb.height); } }
 function frame(now) {
