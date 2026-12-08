@@ -59,6 +59,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .port{position:absolute;left:59.53%;top:54.97%;width:20%;aspect-ratio:1;translate:-50% -50%;border:0;padding:0;border-radius:50%;background:none;cursor:pointer}
 .plate{position:absolute;left:38.45%;top:63.8%;width:30.78%;height:6.26%;border:0;padding:0;background:none;cursor:pointer}
 .plate:focus-visible{outline:3px solid #fff8;outline-offset:4px}
+.plate.plugs{left:9.3%;top:71.2%;width:21.3%;height:13.4%}
 .port.knob{left:14.57%;top:54.97%;width:15%}   /* Electronic Thumb: left-hand gauge, row above 42=? */
 .port.scan{left:86.2%;top:41.95%;width:15.5%}
 .port:focus-visible{outline:3px solid #fff8;outline-offset:4px}
@@ -81,6 +82,7 @@ html.full{height:auto;overflow:hidden;overscroll-behavior:none}
   <button class="port scan" id="scan" aria-label="Scanner socket"></button>
   <button class="plate" id="plate" aria-label="42 equals question mark"></button>
   <button class="port knob" id="knob" aria-label="Electronic Thumb"></button>
+  <button class="plate plugs" id="plugs" aria-label="Plug array"></button>
   <canvas id="glow"></canvas>
   <div class="paused" id="paused" hidden>Paused · tap to resume</div>
 </main>
@@ -1356,6 +1358,120 @@ function thumbAudio() {
   [659.25, 880, 1318.5].forEach((f, i) => tone(b, t + TH.pickup + i * .14, 'sine', f, f, .5, .12, 6000));
   for (const p of [.45 + .475, .45 + .475 + .95]) [1318.5, 1975.5].forEach((f, i) => tone(b, t + TH.pickup + p + i * .04, 'sine', f, f, .6, .05, 8000));   // soft shimmer on each towel pulse
 }
+// ---------- 3 x 3 plug array: static discharge arcing between widgets ----------
+const ZAP = { end: 5.4 };
+let zapT0 = 0, zapArcs = [], zapSparks = [], zapLast = 0;
+const ZAP_PTS = [                      // things on the panel an arc can strike (device-image pixels)
+  [78, 217], [1215, 217], [72, 2685], [1233, 2685],             // corner screws
+  [1047, 1533], [1170, 1533], [549, 2055], [1125, 2370],        // other screws and nuts
+  [188, 1537], [440, 1537], [768, 1440], [1112, 1173], [1185, 1857], [1025, 1852],   // gauges, porthole rim, sockets, knob
+  [500, 1790], [890, 1790], [140, 1105], [685, 1105], [800, 1372], [1010, 1372],     // 42 plate, small display, label ends
+  [195, 380], [1080, 380], [195, 1000], [1080, 1000], [812, 2045], [650, 2340], [975, 2340]];   // screen corners, PUSH bezel
+function zapPlan() {
+  const arcs = [], plug = () => G.bolts[Math.floor(Math.random() * 9)], any = () => ZAP_PTS[Math.floor(Math.random() * ZAP_PTS.length)];
+  // opening crackle across the plugs themselves
+  for (let i = 0; i < 4; i++) { const a = plug(); let b = plug(); while (b === a) b = plug(); arcs.push({ t: i * .07, d: R2(.12, .22), a, b, big: false }); }
+  // then arcs leaping out to the rest of the panel, a few of them between other widgets
+  let t = .3;
+  while (t < 3.9) {
+    const k = t / 3.9, big = Math.random() < .3;
+    const a = Math.random() < .75 ? plug() : any(); let b = any(); while (b === a) b = any();
+    arcs.push({ t, d: big ? R2(.25, .45) : R2(.1, .28), a, b, big });
+    t += R2(.12, .32) * (k < .7 ? 1 : 1.8);
+  }
+  arcs.push({ t: 4.15, d: .5, a: plug(), b: plug(), big: false, fizzle: true });   // last fizzle in the plugs
+  return arcs;
+}
+function bolt(pa, pb, rough) {         // jagged lightning path by midpoint displacement
+  let pts = [pa, pb];
+  for (let d = 0; d < 6; d++) {
+    const out = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], L = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / (L || 1), ny = (x1 - x0) / (L || 1), off = (Math.random() - .5) * L * rough;
+      out.push([(x0 + x1) / 2 + nx * off, (y0 + y1) / 2 + ny * off], pts[i]);
+    }
+    pts = out;
+  }
+  return pts;
+}
+function strokePts(y, pts) { y.beginPath(); pts.forEach(([a, b], i) => i ? y.lineTo(a, b) : y.moveTo(a, b)); y.stroke(); }
+function zap(n) {
+  const y = xg, x = xb, now = performance.now(), dt = Math.min(.05, (now - zapLast) / 1000 || 0); zapLast = now;
+  let live = 0, flash = 0;
+  // the room dims while the panel is charged, so the arcs stand out against the yellow paint
+  const dim = n < 4.4 ? ss(0, .25, n) : clamp(1 - (n - 4.4) / .7);
+  x.fillStyle = `rgba(8,6,20,${.34 * dim})`; x.fillRect(0, 0, 1290, 2796);
+  x.lineCap = 'round'; x.lineJoin = 'round'; y.lineCap = 'round'; y.lineJoin = 'round';
+  for (const arc of zapArcs) {
+    const k = (n - arc.t) / arc.d; if (k < 0 || k > 1) continue;
+    live++;
+    const flick = Math.random() < .2 ? .35 : 1, a = (1 - k * k) * flick * (arc.fizzle ? .6 : 1);
+    if (!arc.sparked) { arc.sparked = true; for (let i = 0; i < (arc.big ? 26 : 12); i++) for (const [px, py] of [arc.b, arc.a]) zapSparks.push({ x: px, y: py, vx: R2(-420, 420), vy: R2(-520, 120), life: R2(.25, .8), age: 0 }); }
+    if (arc.big && k < .25) flash = Math.max(flash, 1 - k * 4);
+    const main = bolt(arc.a, arc.b, arc.fizzle ? .5 : .32);
+    const branches = [0, 1].map(() => { const i = 10 + Math.floor(Math.random() * (main.length - 20)), [bx, by] = main[i], L = Math.hypot(arc.b[0] - arc.a[0], arc.b[1] - arc.a[1]) * R2(.15, .3), ang = Math.atan2(arc.b[1] - arc.a[1], arc.b[0] - arc.a[0]) + R2(-1.1, 1.1);
+      return bolt([bx, by], [bx + Math.cos(ang) * L, by + Math.sin(ang) * L], .45); });
+    for (const [w, c] of [[34, `rgba(60,90,255,${.16 * a})`], [16, `rgba(90,130,255,${.4 * a})`], [7, `rgba(170,200,255,${.85 * a})`], [3, `rgba(255,255,255,${a})`]]) {
+      x.strokeStyle = c; x.lineWidth = w * (arc.big ? 1.3 : 1); strokePts(x, main);
+      x.lineWidth = w * .5; for (const br of branches) strokePts(x, br);
+    }
+    y.strokeStyle = `rgba(120,150,255,${.5 * a})`; y.lineWidth = 40; strokePts(y, main);    // soft bloom
+    for (const [px, py] of [arc.a, arc.b]) radial(y, px, py, arc.big ? 90 : 55, [[0, `rgba(255,255,255,${a})`], [.25, `rgba(150,180,255,${.6 * a})`], [1, 'rgba(80,100,255,0)']]);
+    // the arc lights up the panel around it
+    const mx = (arc.a[0] + arc.b[0]) / 2, my = (arc.a[1] + arc.b[1]) / 2;
+    radial(y, mx, my, 520, [[0, `rgba(120,150,255,${.16 * a})`], [1, 'rgba(0,0,0,0)']]);
+  }
+  // sparks: hot orange-white specks with gravity
+  zapSparks = zapSparks.filter(s => (s.age += dt) < s.life);
+  for (const s of zapSparks) {
+    s.vy += 1600 * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+    const f = 1 - s.age / s.life;
+    x.strokeStyle = `rgba(255,${200 + 55 * f | 0},${120 + 120 * f | 0},${f})`; x.lineWidth = 3.5 * f + 1.2;
+    x.beginPath(); x.moveTo(s.x, s.y); x.lineTo(s.x - s.vx * .02, s.y - s.vy * .02); x.stroke();
+  }
+  // plugs glow while charged
+  const charge = n < 4.4 ? ss(0, .2, n) : clamp(1 - (n - 4.4) / .6);
+  G.bolts.forEach(([bx, by], i) => radial(y, bx, by, 34, [[0, `rgba(220,230,255,${(.5 + .5 * Math.random()) * charge * .8})`], [.35, `rgba(110,140,255,${.5 * charge})`], [1, 'rgba(0,0,0,0)']]));
+  // big strikes flash the room and make the screen stutter
+  if (flash > 0) { y.fillStyle = `rgba(190,205,255,${.28 * flash})`; y.fillRect(0, 0, 1290, 2796); }
+  if (live && Math.random() < .35) { const [sx, sy, sw, sh] = G.glass; x.fillStyle = 'rgba(0,0,0,.55)'; for (let i = 0; i < 3; i++) x.fillRect(sx, sy + Math.random() * sh, sw, 6 + Math.random() * 30); }
+  if (!reduce) dev.style.translate = flash > .3 ? `${(Math.random() - .5) * 6 * flash}px ${(Math.random() - .5) * 5 * flash}px` : '';
+  // a wisp of smoke from the plugs as it dies down
+  if (n > 4.2) { const k = n - 4.2;
+    for (let i = 0; i < 6; i++) { const px = 259 + Math.sin(i * 2.1 + k * 2) * 60, py = 2177 - k * 160 - i * 40; radial(xb, px, py, 50 + k * 40, [[0, `rgba(120,115,110,${.18 * clamp(1 - k / 1.2)})`], [1, 'rgba(120,115,110,0)']]); } }
+}
+function zapAudio() {
+  if (!audio()) return;
+  stopScanAudio();
+  const t = ctx.currentTime, b = scanBus = ctx.createGain(); b.gain.value = 1; b.connect(master);
+  // mains hum swelling while charged
+  const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = 50; o2.frequency.value = 100; f.type = 'lowpass'; f.frequency.value = 700;
+  o.connect(f); o2.connect(f); f.connect(g); g.connect(b);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.1, t + .2); g.gain.setValueAtTime(.1, t + 4.2); g.gain.exponentialRampToValueAtTime(.0001, t + 5);
+  o.start(t); o2.start(t); o.stop(t + 5.1); o2.stop(t + 5.1);
+  for (const arc of zapArcs) {
+    const s = t + arc.t, d = arc.d, vol = arc.big ? .5 : arc.fizzle ? .18 : .3;
+    // crackle: noise chopped into random bursts
+    const nz = noise(), bp = ctx.createBiquadFilter(), hp = ctx.createBiquadFilter(), cg = ctx.createGain();
+    bp.type = 'bandpass'; bp.frequency.value = R2(2500, 5500); bp.Q.value = .8; hp.type = 'highpass'; hp.frequency.value = 900;
+    nz.connect(hp); hp.connect(bp); bp.connect(cg); cg.connect(b);
+    cg.gain.setValueAtTime(0, s);
+    for (let k = 0; k < d; k += .012) cg.gain.setValueAtTime(Math.random() < .6 ? vol * R2(.4, 1) * (1 - k / d) : 0, s + k);
+    cg.gain.setValueAtTime(0, s + d);
+    nz.start(s); nz.stop(s + d + .05);
+    // electrical buzz under it
+    tone(b, s, 'sawtooth', R2(70, 130), R2(40, 70), d, vol * .5, 1800);
+    // big strikes get a sharp crack and a thump
+    if (arc.big) { click(s, 6000, .6, b); tone(b, s, 'sine', 140, 45, .3, .45, 500); }
+    // sparks pattering down
+    for (let i = 0; i < (arc.big ? 6 : 3); i++) click(s + R2(.05, .5), R2(3000, 7000), .06, b);
+  }
+  // fizzle out and a little pop
+  { const nz = noise(), lp = ctx.createBiquadFilter(), g2 = ctx.createGain(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(5000, t + 4.15); lp.frequency.exponentialRampToValueAtTime(300, t + 4.9);
+    nz.connect(lp); lp.connect(g2); g2.connect(b); env(g2, t + 4.15, .02, .15, .75); nz.start(t + 4.15); nz.stop(t + 5); }
+  click(t + 4.95, 900, .3, b);
+}
 function clearAll() { for (const x of [xb, xg]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cb.width, cb.height); } }
 function frame(now) {
   const T = (now - t0) / 1000, I = intensity(T);
@@ -1363,11 +1479,13 @@ function frame(now) {
   if (!on) {
     const n = (now - nagT0) / 1000, m = (now - scanT0) / 1000, q = (now - qT0) / 1000;
     const th = (now - thumbT0) / 1000;
-    if (thumbT0 && th < TH.end) { thumb(th); raf = requestAnimationFrame(frame); }
+    const zp = (now - zapT0) / 1000;
+    if (zapT0 && zp < ZAP.end) { zap(zp); raf = requestAnimationFrame(frame); }
+    else if (thumbT0 && th < TH.end) { thumb(th); raf = requestAnimationFrame(frame); }
     else if (qT0 && q < Q.end) { q42(q); raf = requestAnimationFrame(frame); }
     else if (scanT0 && m < SCAN.end) { scan(m); raf = requestAnimationFrame(frame); }
     else if (nagT0 && n < NAG) { scanT0 = 0; nagMode === 'angry' ? nagAngry(n) : nag(n); raf = requestAnimationFrame(frame); }
-    else { nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; dev.style.translate = ''; dev.style.filter = ''; clearAll(); }
+    else { nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; dev.style.translate = ''; dev.style.filter = ''; clearAll(); }
     return;
   }
   if (T >= AT.glitch) screen(T, I);
@@ -1514,7 +1632,7 @@ function sound(T, I) {
 
 // ---------- button ----------
 function engage() {
-  on = true; nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; dev.style.filter = ''; stopScanAudio(); t0 = performance.now(); dev.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
+  on = true; nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; dev.style.filter = ''; stopScanAudio(); t0 = performance.now(); dev.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
   dev.classList.remove('jolt'); void dev.offsetWidth; dev.classList.add('jolt');
   if (ctx) { const t = ctx.currentTime; click(t + .02); click(t + .09, 2400, .35); powerUp(t + .1); startSeq(); }
   setTimeout(() => on && dev.classList.add('armed'), 900);
@@ -1559,7 +1677,7 @@ port.addEventListener('pointerdown', e => {
     tone(master, t + .12, 'square', 880, 880, .16, .13, 2200); tone(master, t + .32, 'square', 587, 587, .3, .13, 2200);
   }
   if (navigator.vibrate) navigator.vibrate(15);
-  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0; scanT0 = 0; qT0 = 0; thumbT0 = 0; dev.style.translate = ''; dev.style.filter = ''; if (nagMode !== 'angry') stopScanAudio(); nagT0 = performance.now();
+  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; dev.style.translate = ''; dev.style.filter = ''; if (nagMode !== 'angry') stopScanAudio(); nagT0 = performance.now();
   if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
 });
 port.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') port.dispatchEvent(new PointerEvent('pointerdown')); });
@@ -1568,7 +1686,7 @@ scanBtn.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (on) return;                       // ignored while the alarm sequence runs
   if (navigator.vibrate) navigator.vibrate(12);
-  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0; nagT0 = 0; qT0 = 0; thumbT0 = 0; dev.style.translate = ''; dev.style.filter = ''; scanT0 = performance.now();
+  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0; nagT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; dev.style.translate = ''; dev.style.filter = ''; scanT0 = performance.now();
   scanAudio();
   if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
 });
@@ -1577,18 +1695,29 @@ plateBtn.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (on) return;                       // ignored while the alarm sequence runs
   if (navigator.vibrate) navigator.vibrate(12);
-  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0; nagT0 = 0; scanT0 = 0; thumbT0 = 0; dev.style.filter = ''; qT0 = performance.now();
+  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0; nagT0 = 0; scanT0 = 0; thumbT0 = 0; zapT0 = 0; dev.style.translate = ''; dev.style.filter = ''; qT0 = performance.now();
   q42Audio();
   setTimeout(() => { mouseSprites(); if (!interior) interior = buildInterior(G.glass[2], G.glass[3]); }, 30);   // paint textures and fur up front
   if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
 });
 plateBtn.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') plateBtn.dispatchEvent(new PointerEvent('pointerdown')); });
+const plugsBtn = document.getElementById('plugs');
+plugsBtn.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (on) return;                       // ignored while the alarm sequence runs
+  if (navigator.vibrate) navigator.vibrate([20, 30, 15, 40, 25]);
+  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0; nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; dev.style.translate = ''; dev.style.filter = '';
+  zapArcs = zapPlan(); zapSparks = []; zapLast = performance.now(); zapT0 = performance.now();
+  zapAudio();
+  if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
+});
+plugsBtn.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') plugsBtn.dispatchEvent(new PointerEvent('pointerdown')); });
 const knobBtn = document.getElementById('knob');
 knobBtn.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (on) return;                       // ignored while the alarm sequence runs
   if (navigator.vibrate) navigator.vibrate(10);
-  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0; nagT0 = 0; scanT0 = 0; qT0 = 0; dev.style.translate = ''; dev.style.filter = ''; thumbT0 = performance.now();
+  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0; nagT0 = 0; scanT0 = 0; qT0 = 0; zapT0 = 0; dev.style.translate = ''; dev.style.filter = ''; thumbT0 = performance.now();
   thumbAudio();
   if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
 });
@@ -1597,7 +1726,7 @@ scanBtn.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter
 const pausedEl = document.getElementById('paused');
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; dev.style.filter = ''; stopScanAudio();
+    nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; zapSparks = []; dev.style.filter = ''; stopScanAudio();
     if (on && !paused) { paused = true; pauseAt = performance.now(); cancelAnimationFrame(raf); dev.style.translate = ''; }
     releaseAudio();
   } else if (paused) pausedEl.hidden = false;
@@ -1620,6 +1749,8 @@ const qs = +new URLSearchParams(location.search).get('q');   // local preview: ?
 if (qs) { fit(); qT0 = performance.now() - qs * 1000; raf = requestAnimationFrame(frame); }
 const ts = +new URLSearchParams(location.search).get('th');   // local preview: ?th=8 jumps into the thumb sequence
 if (ts) { fit(); thumbT0 = performance.now() - ts * 1000; raf = requestAnimationFrame(frame); }
+const zs = +new URLSearchParams(location.search).get('zap');   // local preview: ?zap=1.5
+if (zs) { fit(); zapArcs = zapPlan(); zapSparks = []; zapLast = performance.now(); zapT0 = performance.now() - zs * 1000; raf = requestAnimationFrame(frame); }
 }
 </script>
 </body></html>
