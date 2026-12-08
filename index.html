@@ -428,16 +428,29 @@ const SCAN_LINES = (() => {
   const out = L.map((text, i) => { const at = t; t += lerp(.3, .12, i / L.length); return { at, text }; });
   SCAN.logEnd = out[out.length - 1].at + .12;          // last line fully typed
   SCAN.done = SCAN.logEnd + .85;                       // short pause before the verdict
-  SCAN.end = SCAN.done + 4.8;
+  SCAN.blank = SCAN.done + 3.2;                      // verdict fades to black from here
+  SCAN.back = SCAN.blank + .85;                       // DON'T PANIC returns: pulse, expand, settle
+  SCAN.end = SCAN.back + 1.2;
   return out;
 })();
+// DON'T PANIC coming back: drawn from the device image so it lands exactly on the real one
+function dontPanicReturn(k) {             // k = seconds since it starts
+  const [sx, sy, sw, sh] = G.glass, cx = sx + sw / 2, cy = sy + sh / 2, x = xb;
+  const a = clamp(k / .12);
+  const s = 1 + .085 * Math.exp(-3.2 * k) * Math.sin(k * 7.5);          // expand, slight undershoot, settle
+  const pulse = Math.exp(-(((k - .12) / .16) ** 2)) + .35 * Math.exp(-(((k - .55) / .14) ** 2));
+  x.save(); x.translate(cx, cy); x.scale(s, s); x.translate(-cx, -cy);
+  x.globalAlpha = a; if (img.complete) x.drawImage(img, sx, sy, sw, sh, sx, sy, sw, sh);
+  if (pulse > .02) { x.globalCompositeOperation = 'lighter'; x.globalAlpha = .55 * pulse; x.drawImage(img, sx, sy, sw, sh, sx, sy, sw, sh); }
+  x.restore();
+  radial(xg, cx, cy, sw * .75, [[.3, rgba(70, 255, 100, .35 * pulse)], [1, 'rgba(0,0,0,0)']]);
+}
 function scan(n) {
-  const fade = n < SCAN.end - 1.2 ? 1 : clamp((SCAN.end - n) / 1.2);
+  const fade = n < SCAN.blank ? 1 : clamp(1 - (n - SCAN.blank) / .6);
   const ramp = ss(0, .6, n) * fade, ok = n >= SCAN.done;
   const [sx, sy, sw, sh] = G.glass, cx = sx + sw / 2, cy = sy + sh / 2, x = xb, y = xg;
   // ----- screen -----
   x.save(); x.beginPath(); x.roundRect ? x.roundRect(sx, sy, sw, sh, 26) : x.rect(sx, sy, sw, sh); x.clip();
-  x.globalAlpha = fade;
   x.fillStyle = '#03100f'; x.fillRect(sx, sy, sw, sh);
   radial(x, cx, cy, sw * .7, [[0, 'rgba(10,60,70,.55)'], [1, 'rgba(0,0,0,0)']]);
   const mono = s => `600 ${s}px ui-monospace, Menlo, Consolas, monospace`;
@@ -490,6 +503,9 @@ function scan(n) {
   }
   x.fillStyle = 'rgba(0,0,0,.25)'; for (let yy = sy; yy < sy + sh; yy += 5) x.fillRect(sx, yy, sw, 2);
   radial(x, cx, cy, sw * .62, [[.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.55)']]);
+  // fade the verdict to black, then bring DON'T PANIC back
+  if (n >= SCAN.blank) { x.fillStyle = `rgba(0,0,0,${clamp((n - SCAN.blank) / .6)})`; x.fillRect(sx, sy, sw, sh); }
+  if (n >= SCAN.back) dontPanicReturn(n - SCAN.back);
   x.globalAlpha = 1; x.restore();
   radial(y, cx, cy, sw * .75, [[.45, ok ? rgba(120, 255, 170, .3 * fade) : rgba(60, 220, 255, .28 * ramp)], [1, 'rgba(0,0,0,0)']]);
 
