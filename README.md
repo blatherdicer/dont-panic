@@ -18,6 +18,7 @@ Every interaction ends the same way: the screen fades to black and **DON'T PANIC
 | **Socket** (right of the label strip, below the screen) | **SCAN INITIATED…** → scrolling command log (Vogons, towels, tea dependency) with a cyan beam sweeping the panel → **Mostly Harmless**, which glows twice. |
 | **42=? plate** | **CALCULATING ULTIMATE QUESTION** → log → **ERROR / EARTH DESTROYED** → debug mode concludes **ASK THE MICE!** → the screen slides up to show a mouse on a wheel inside the device; it gets grumpy, walks up, grabs the hatch and slams it shut. |
 | **Left-hand gauge** (row above 42=?) | Electronic Thumb: **SUB-ETHA SENS-O-MATIC** → broadcasting a hitch request → Vogons ignore it, the Heart of Gold answers → **RIDE ACCEPTED!** → Infinite Improbability Drive (colours cycle, odds count down to 1 : 1, "Oh no, not again.") → **STAND BY FOR PICKUP** / *Have your towel ready*. |
+| **The screen** | A Guide entry, picked at random from four (Earth, The Universe, Alcohol, The Guide), typed line by line with a blinking block cursor that pauses at the end of each line. Entries are original text written in the Guide's spirit. |
 | **3 × 3 plug array** | Static discharge: random lightning arcs to screws, gauges, sockets, the screen and PUSH bezel, with sparks, flashes, crackle and a final fizzle and wisp of smoke. |
 
 Rules shared by all buttons: ignored while the PUSH alarm runs; PUSH or another button cancels the current one; leaving the app stops everything and releases audio (no lock-screen play control); the PUSH alarm pauses and offers "tap to resume".
@@ -40,4 +41,4 @@ Rules shared by all buttons: ignored while the PUSH alarm runs; PUSH or another 
 
 ## Local previews (for testing)
 
-`index.html?t=12` (PUSH sequence at 12 s), `?q=9` (42=?), `?th=8` (Electronic Thumb), `?zap=1.5` (plug array).
+`index.html?t=12` (PUSH sequence at 12 s), `?q=9` (42=?), `?th=8` (Electronic Thumb), `?zap=1.5` (plug array), `?guide=2:5` (Guide entry 2 at 5 s).

@@ -59,6 +59,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .port{position:absolute;left:59.53%;top:54.97%;width:20%;aspect-ratio:1;translate:-50% -50%;border:0;padding:0;border-radius:50%;background:none;cursor:pointer}
 .plate{position:absolute;left:38.45%;top:63.8%;width:30.78%;height:6.26%;border:0;padding:0;background:none;cursor:pointer}
 .plate:focus-visible{outline:3px solid #fff8;outline-offset:4px}
+.plate.glassbtn{left:14.26%;top:13.45%;width:70.16%;height:16.17%}
 .plate.plugs{left:9.3%;top:71.2%;width:21.3%;height:13.4%}
 .port.knob{left:14.57%;top:54.97%;width:15%}   /* Electronic Thumb: left-hand gauge, row above 42=? */
 .port.scan{left:86.2%;top:41.95%;width:15.5%}
@@ -87,6 +88,7 @@ html.rot .dev{position:fixed;left:50%;top:50%;width:var(--dw);height:var(--dh);a
   <button class="plate" id="plate" aria-label="42 equals question mark"></button>
   <button class="port knob" id="knob" aria-label="Electronic Thumb"></button>
   <button class="plate plugs" id="plugs" aria-label="Plug array"></button>
+  <button class="plate glassbtn" id="glassbtn" aria-label="Screen: show a Guide entry"></button>
   <canvas id="glow"></canvas>
   <div class="paused" id="paused" hidden>Paused · tap to resume</div>
 </main>
@@ -1518,6 +1520,80 @@ function zapAudio() {
     nz.connect(lp); lp.connect(g2); g2.connect(b); env(g2, t + 4.15, .02, .15, .75); nz.start(t + 4.15); nz.stop(t + 5); }
   click(t + 4.95, 900, .3, b);
 }
+// ---------- tap the screen: a Guide entry, typed line by line ----------
+// Original entries written in the spirit of the Guide (not quotations from the books).
+const GUIDE = [
+  { title: 'EARTH', lines: [
+    'Damp, mostly blue rock orbiting', 'an unremarkable yellow star.', 'Natives: upright, tea-powered,',
+    'argue about the weather and', 'point small glowing slabs at it.', 'Revised entry: MOSTLY HARMLESS.'] },
+  { title: 'THE UNIVERSE', lines: [
+    'Large. No, larger than that.', 'Contains very nearly everything,', 'plus a surprising amount of',
+    'nothing in between.', 'Recommended for short visits.', 'Bring a towel.'] },
+  { title: 'ALCOHOL', lines: [
+    'A popular way to make a long', 'journey feel shorter, and the', 'morning after feel longer.',
+    "The galaxy's strongest cocktail", 'is best enjoyed lying down.', 'Advice: know your limits. Halve them.'] },
+  { title: 'THE GUIDE', lines: [
+    'The most useful book in the', 'galaxy, and sometimes accurate.', 'Cheaper than its rivals, and',
+    'it has two important words', 'printed on the cover, big', 'and friendly: DON\'T PANIC.'] }];
+const GD = { boot: .45, cps: 30, blinks: 3, blink: .36, hold: 2.2 };   // typing speed, cursor pauses
+let guideT0 = 0, guidePlanNow = null, guideLastIdx = -1;
+function guidePlan() {
+  let i; do { i = Math.floor(Math.random() * GUIDE.length); } while (i === guideLastIdx && GUIDE.length > 1);
+  guideLastIdx = i;
+  const e = GUIDE[i], pause = GD.blinks * GD.blink;
+  let t = GD.boot;
+  const title = { text: e.title, start: t, end: t + e.title.length / 18 }; t = title.end + pause;
+  const lines = e.lines.map(text => { const L = { text, start: t, end: t + text.length / GD.cps }; L.pauseEnd = L.end + pause; t = L.pauseEnd; return L; });
+  const blackAt = t + GD.hold;
+  return { title, lines, blackAt, end: endAt(blackAt) };
+}
+function guide(n) {
+  const P = guidePlanNow, [sx, sy, sw, sh] = G.glass, cx = sx + sw / 2, x = xb;
+  const stm = s => `${s}px "Share Tech Mono", ui-monospace, Menlo, monospace`;
+  x.save(); x.beginPath(); x.roundRect ? x.roundRect(sx, sy, sw, sh, 26) : x.rect(sx, sy, sw, sh); x.clip();
+  x.fillStyle = '#04110a'; x.fillRect(sx, sy, sw, sh);
+  radial(x, cx, sy + sh / 2, sw * .7, [[0, 'rgba(20,70,40,.55)'], [1, 'rgba(0,0,0,0)']]);
+  if (n < GD.boot) { for (let i = 0; i < 30; i++) { x.fillStyle = `rgba(120,255,160,${Math.random() * .3})`; x.fillRect(sx, sy + Math.random() * sh, sw, 2); } }
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+  const L0 = sx + 30, cursor = (px, py, size, on) => { if (on) { x.fillStyle = '#c8ffd6'; x.fillRect(px + 3, py - size * .78, size * .55, size * .9); } };
+  // header
+  x.font = stm(22); x.fillStyle = 'rgba(120,230,150,.75)';
+  x.fillText("THE HITCHHIKER'S GUIDE TO THE GALAXY", L0, sy + 38);
+  x.fillStyle = 'rgba(120,230,150,.35)'; x.fillRect(L0, sy + 48, sw - 60, 2);
+  // title, then the lines; the cursor rests at the end of the newest line and blinks while it pauses
+  const typed = (L) => L.text.slice(0, Math.floor(clamp((n - L.start) / (L.end - L.start)) * L.text.length));
+  let cur = null;
+  if (n >= P.title.start) {
+    const t = typed(P.title); x.font = stm(58); x.shadowColor = 'rgba(120,255,160,.6)'; x.shadowBlur = 12; x.fillStyle = '#d8ffe2';
+    x.fillText(t, L0, sy + 108); x.shadowBlur = 0; cur = { x: L0 + x.measureText(t).width, y: sy + 108, s: 58, L: P.title };
+  }
+  x.font = stm(38);
+  P.lines.forEach((L, i) => {
+    if (n < L.start) return;
+    const t = typed(L), py = sy + 168 + i * 47;
+    x.fillStyle = /MOSTLY HARMLESS|DON'T PANIC/.test(L.text) && n > L.end ? '#ffffff' : '#a9f5bd'; x.fillText(t, L0, py);
+    cur = { x: L0 + x.measureText(t).width, y: py, s: 38, L };
+  });
+  if (cur && n < P.blackAt) {
+    const L = cur.L, typing = n < L.end, pausing = n >= L.end && n < (L.pauseEnd || L.end + GD.blinks * GD.blink);
+    const on = typing || (pausing ? Math.floor((n - L.end) / (GD.blink / 2)) % 2 === 0 : Math.floor(n * 2.2) % 2 === 0);
+    cursor(cur.x, cur.y, cur.s, on);
+  }
+  x.fillStyle = 'rgba(0,0,0,.22)'; for (let y = sy; y < sy + sh; y += 5) x.fillRect(sx, y, sw, 2);
+  radial(x, cx, sy + sh / 2, sw * .62, [[.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.55)']]);
+  x.restore();
+  endScreen(n, P.blackAt);
+  if (n < P.blackAt) radial(xg, cx, sy + sh / 2, sw * .75, [[.45, `rgba(80,255,130,${.16 * ss(0, .4, n)})`], [1, 'rgba(0,0,0,0)']]);
+}
+function guideAudio(P) {
+  if (!audio()) return;
+  stopScanAudio();
+  const t = ctx.currentTime, b = scanBus = ctx.createGain(); b.gain.value = 1; b.connect(master);
+  click(t, 1800, .3, b);
+  [523.25, 659.25, 783.99].forEach((f, i) => tone(b, t + .08 + i * .07, 'sine', f, f, .25, .08, 6000));   // friendly "book opens" chime
+  for (const L of [P.title, ...P.lines])                                                           // soft key ticks while typing
+    for (let k = 0; k < L.text.length; k += 2) click(t + L.start + k / (L === P.title ? 18 : GD.cps), R2(2600, 3600), .035, b);
+}
 function clearAll() { for (const x of [xb, xg]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cb.width, cb.height); } }
 function frame(now) {
   const T = (now - t0) / 1000, I = intensity(T);
@@ -1525,13 +1601,14 @@ function frame(now) {
   if (!on) {
     const n = (now - nagT0) / 1000, m = (now - scanT0) / 1000, q = (now - qT0) / 1000;
     const th = (now - thumbT0) / 1000;
-    const zp = (now - zapT0) / 1000;
-    if (zapT0 && zp < ZAP.end) { zap(zp); raf = requestAnimationFrame(frame); }
+    const zp = (now - zapT0) / 1000, gd = (now - guideT0) / 1000;
+    if (guideT0 && guidePlanNow && gd < guidePlanNow.end) { guide(gd); raf = requestAnimationFrame(frame); }
+    else if (zapT0 && zp < ZAP.end) { zap(zp); raf = requestAnimationFrame(frame); }
     else if (thumbT0 && th < TH.end) { thumb(th); raf = requestAnimationFrame(frame); }
     else if (qT0 && q < Q.end) { q42(q); raf = requestAnimationFrame(frame); }
     else if (scanT0 && m < SCAN.end) { scan(m); raf = requestAnimationFrame(frame); }
     else if (nagT0 && n < nagEnd()) { scanT0 = 0; nagMode === 'angry' ? nagAngry(n) : nag(n); raf = requestAnimationFrame(frame); }
-    else { nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; dev.style.translate = ''; dev.style.filter = ''; clearAll(); }
+    else { nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; guideT0 = 0; dev.style.translate = ''; dev.style.filter = ''; clearAll(); }
     return;
   }
   if (T >= AT.glitch) drawScreen(T, I);
@@ -1689,7 +1766,7 @@ function sound(T, I) {
 
 // ---------- button ----------
 function engage() {
-  on = true; nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; dev.style.filter = ''; stopScanAudio(); t0 = performance.now(); dev.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
+  on = true; nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; guideT0 = 0; dev.style.filter = ''; stopScanAudio(); t0 = performance.now(); dev.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
   dev.classList.remove('jolt'); void dev.offsetWidth; dev.classList.add('jolt');
   if (ctx) { const t = ctx.currentTime; click(t + .02); click(t + .09, 2400, .35); powerUp(t + .1); startSeq(); }
   setTimeout(() => on && dev.classList.add('armed'), 900);
@@ -1734,7 +1811,7 @@ port.addEventListener('pointerdown', e => {
     tone(master, t + .12, 'square', 880, 880, .16, .13, 2200); tone(master, t + .32, 'square', 587, 587, .3, .13, 2200);
   }
   if (navigator.vibrate) navigator.vibrate(15);
-  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; dev.style.translate = ''; dev.style.filter = ''; if (nagMode !== 'angry') stopScanAudio(); nagT0 = performance.now();
+  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0 && !guideT0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; guideT0 = 0; dev.style.translate = ''; dev.style.filter = ''; if (nagMode !== 'angry') stopScanAudio(); nagT0 = performance.now();
   if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
 });
 port.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') port.dispatchEvent(new PointerEvent('pointerdown')); });
@@ -1743,7 +1820,7 @@ scanBtn.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (on) return;                       // ignored while the alarm sequence runs
   if (navigator.vibrate) navigator.vibrate(12);
-  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0; nagT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; dev.style.translate = ''; dev.style.filter = ''; scanT0 = performance.now();
+  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0 && !guideT0; nagT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; guideT0 = 0; dev.style.translate = ''; dev.style.filter = ''; scanT0 = performance.now();
   scanAudio();
   if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
 });
@@ -1752,18 +1829,28 @@ plateBtn.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (on) return;                       // ignored while the alarm sequence runs
   if (navigator.vibrate) navigator.vibrate(12);
-  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0; nagT0 = 0; scanT0 = 0; thumbT0 = 0; zapT0 = 0; dev.style.translate = ''; dev.style.filter = ''; qT0 = performance.now();
+  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0 && !guideT0; nagT0 = 0; scanT0 = 0; thumbT0 = 0; zapT0 = 0; guideT0 = 0; dev.style.translate = ''; dev.style.filter = ''; qT0 = performance.now();
   q42Audio();
   setTimeout(() => { mouseSprites(); if (!interior) interior = buildInterior(G.glass[2], G.glass[3]); }, 30);   // paint textures and fur up front
   if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
 });
 plateBtn.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') plateBtn.dispatchEvent(new PointerEvent('pointerdown')); });
+const glassBtn = document.getElementById('glassbtn');
+glassBtn.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (on) return;                       // ignored while the alarm sequence runs
+  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0 && !guideT0; nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; dev.style.translate = ''; dev.style.filter = '';
+  guidePlanNow = guidePlan(); guideT0 = performance.now();
+  guideAudio(guidePlanNow);
+  if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
+});
+glassBtn.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') glassBtn.dispatchEvent(new PointerEvent('pointerdown')); });
 const plugsBtn = document.getElementById('plugs');
 plugsBtn.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (on) return;                       // ignored while the alarm sequence runs
   if (navigator.vibrate) navigator.vibrate([20, 30, 15, 40, 25]);
-  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0; nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; dev.style.translate = ''; dev.style.filter = '';
+  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0 && !guideT0; nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; guideT0 = 0; dev.style.translate = ''; dev.style.filter = '';
   zapArcs = zapPlan(); zapSparks = []; zapLast = performance.now(); zapT0 = performance.now();
   zapAudio();
   if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
@@ -1774,7 +1861,7 @@ knobBtn.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (on) return;                       // ignored while the alarm sequence runs
   if (navigator.vibrate) navigator.vibrate(10);
-  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0; nagT0 = 0; scanT0 = 0; qT0 = 0; zapT0 = 0; dev.style.translate = ''; dev.style.filter = ''; thumbT0 = performance.now();
+  const fresh = !nagT0 && !scanT0 && !qT0 && !thumbT0 && !zapT0 && !guideT0; nagT0 = 0; scanT0 = 0; qT0 = 0; zapT0 = 0; guideT0 = 0; dev.style.translate = ''; dev.style.filter = ''; thumbT0 = performance.now();
   thumbAudio();
   if (fresh) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
 });
@@ -1783,7 +1870,7 @@ scanBtn.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter
 const pausedEl = document.getElementById('paused');
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; zapSparks = []; dev.style.filter = ''; stopScanAudio();
+    nagT0 = 0; scanT0 = 0; qT0 = 0; thumbT0 = 0; zapT0 = 0; guideT0 = 0; zapSparks = []; dev.style.filter = ''; stopScanAudio();
     if (on && !paused) { paused = true; pauseAt = performance.now(); cancelAnimationFrame(raf); dev.style.translate = ''; }
     releaseAudio();
   } else if (paused) pausedEl.hidden = false;
@@ -1810,6 +1897,8 @@ const qs = +new URLSearchParams(location.search).get('q');   // local preview: ?
 if (qs) { fit(); qT0 = performance.now() - qs * 1000; raf = requestAnimationFrame(frame); }
 const ts = +new URLSearchParams(location.search).get('th');   // local preview: ?th=8 jumps into the thumb sequence
 if (ts) { fit(); thumbT0 = performance.now() - ts * 1000; raf = requestAnimationFrame(frame); }
+const gs = new URLSearchParams(location.search).get('guide');   // local preview: ?guide=0:8 (entry:seconds)
+if (gs) { fit(); const [gi, gt] = gs.split(':').map(Number); guideLastIdx = -1; guidePlanNow = guidePlan(); if (GUIDE[gi]) { guideLastIdx = gi; const e0 = GUIDE[gi]; guideLastIdx = (gi + 1) % 4; guidePlanNow = (() => { const keep = Math.random; Math.random = () => gi / GUIDE.length + .01; guideLastIdx = -1; const p = guidePlan(); Math.random = keep; return p; })(); } guideT0 = performance.now() - (gt || 0) * 1000; raf = requestAnimationFrame(frame); }
 const zs = +new URLSearchParams(location.search).get('zap');   // local preview: ?zap=1.5
 if (zs) { fit(); zapArcs = zapPlan(); zapSparks = []; zapLast = performance.now(); zapT0 = performance.now() - zs * 1000; raf = requestAnimationFrame(frame); }
 }
