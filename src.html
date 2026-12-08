@@ -1788,10 +1788,15 @@ function audio() {
   if (ctx.state === 'suspended' && !paused) ctx.resume();
   if (!unlocked) {
     unlocked = true;
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-    const el = silentEl = document.createElement('audio');
-    el.src = '__SILENT__'; el.loop = true; el.setAttribute('playsinline', ''); el.volume = 0.01;
-    el.play().catch(() => {});
+    // iOS 17+: the "playback" audio session plays through the silent switch on its own, with no media
+    // element, so nothing appears on the lock screen. Only older iOS gets the silent looping clip.
+    let session = false;
+    try { if (navigator.audioSession) { navigator.audioSession.type = 'playback'; session = true; } } catch (e) {}
+    if (!session) {
+      const el = silentEl = document.createElement('audio');
+      el.src = '__SILENT__'; el.loop = true; el.setAttribute('playsinline', ''); el.volume = 0.01;
+      el.play().catch(() => {});
+    }
   }
   return ctx;
 }
