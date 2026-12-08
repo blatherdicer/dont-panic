@@ -451,7 +451,7 @@ const SCAN_LINES = (() => {
     'tea dependency ..... HIGH', 'improbability 1:2^276709', '> load guide/earth',
     'entry rev. 2 loaded', 'verdict ready'];
   let t = SCAN.log;
-  const out = L.map((text, i) => { const at = t; t += lerp(.3, .12, i / L.length); return { at, text }; });
+  const out = L.map((text, i) => { const at = t; t += lerp(.45, .32, i / L.length);   // slow enough to read each line return { at, text }; });
   SCAN.logEnd = out[out.length - 1].at + .12;          // last line fully typed
   SCAN.done = SCAN.logEnd + .85;                       // short pause before the verdict
   SCAN.blank = SCAN.done + 3.2;                      // verdict fades to black from here
