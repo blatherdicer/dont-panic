@@ -1526,9 +1526,9 @@ const GUIDE = [
   { title: 'EARTH', lines: [
     'Damp, mostly blue rock orbiting', 'an unremarkable yellow star.', 'Natives: upright, tea-powered,',
     'argue about the weather and', 'point small glowing slabs at it.', 'Revised entry: MOSTLY HARMLESS.'] },
-  { title: 'THE UNIVERSE', lines: [
-    'Large. No, larger than that.', 'Contains very nearly everything,', 'plus a surprising amount of',
-    'nothing in between.', 'Recommended for short visits.', 'Bring a towel.'] },
+  { title: 'INFINITE', lines: [
+    'Bigger than big. Bigger than that.', 'Enormous, then vast, then colossal,', 'then whatever comes after colossal',
+    'once colossal has had a lie-down.', 'Keeps going. Never phones home.', 'Visitors are advised: take a towel.'] },
   { title: 'ALCOHOL', lines: [
     'A popular way to make a long', 'journey feel shorter, and the', 'morning after feel longer.',
     "The galaxy's strongest cocktail", 'is best enjoyed lying down.', 'Advice: know your limits. Halve them.'] },
@@ -1596,12 +1596,14 @@ function guideAudio(P) {
 }
 function clearAll() { for (const x of [xb, xg]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cb.width, cb.height); } }
 function frame(now) {
-  const T = (now - t0) / 1000, I = intensity(T);
+  const T = Math.max(0, (now - t0) / 1000), I = intensity(T);
   for (const x of [xb, xg]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cb.width, cb.height); x.setTransform(S, 0, 0, S, 0, 0); }
   if (!on) {
-    const n = (now - nagT0) / 1000, m = (now - scanT0) / 1000, q = (now - qT0) / 1000;
-    const th = (now - thumbT0) / 1000;
-    const zp = (now - zapT0) / 1000, gd = (now - guideT0) / 1000;
+    // a frame timestamp can be a hair earlier than the tap that started an effect: never let time run negative
+    const since = t => Math.max(0, (now - t) / 1000);
+    const n = since(nagT0), m = since(scanT0), q = since(qT0);
+    const th = since(thumbT0);
+    const zp = since(zapT0), gd = since(guideT0);
     if (guideT0 && guidePlanNow && gd < guidePlanNow.end) { guide(gd); raf = requestAnimationFrame(frame); }
     else if (zapT0 && zp < ZAP.end) { zap(zp); raf = requestAnimationFrame(frame); }
     else if (thumbT0 && th < TH.end) { thumb(th); raf = requestAnimationFrame(frame); }
